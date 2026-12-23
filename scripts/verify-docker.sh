@@ -9,7 +9,7 @@ POSTGRES_PASSWORD=$(openssl rand -hex 24)
 REDIS_PASSWORD=$(openssl rand -hex 24)
 export POSTGRES_PASSWORD REDIS_PASSWORD
 export POSTGRES_PORT=55432 REDIS_PORT=56379 API_PORT=58000 WEB_PORT=53000
-compose() { docker compose --env-file /dev/null -p marketplace-verify "$@"; }
+compose() { COMPOSE_DISABLE_ENV_FILE=1 docker compose -p marketplace-verify "$@"; }
 
 cleanup() {
   code=$?
