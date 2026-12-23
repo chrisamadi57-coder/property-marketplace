@@ -31,7 +31,7 @@ class Settings(BaseSettings):
     register_rate_window_seconds: int = Field(default=3600, ge=1)
     redis_key_prefix: str = "pm"
 
-    # Declared now so deployments can provide them; unused until Sections 3 and 6.
+    # WhatsApp values are unused until Section 6.
     whatsapp_access_token: SecretStr | None = None
     whatsapp_phone_number_id: str | None = None
     whatsapp_business_account_id: str | None = None
@@ -41,6 +41,15 @@ class Settings(BaseSettings):
     storage_access_key: SecretStr | None = None
     storage_secret_key: SecretStr | None = None
     storage_bucket: str | None = None
+    # Address clients use in presigned URLs, when it differs from the one the API uses.
+    storage_public_endpoint: str | None = None
+    storage_region: str = "auto"
+    storage_url_ttl_seconds: int = Field(default=3600, ge=60, le=604800)
+
+    max_upload_bytes: int = Field(default=10 * 1024 * 1024, ge=1024)
+    max_image_pixels: int = Field(default=40_000_000, ge=10_000)
+    max_images_per_property: int = Field(default=20, ge=1, le=100)
+    upload_rate_limit_per_user: int = Field(default=100, ge=1)
 
     @field_validator("database_url")
     @classmethod

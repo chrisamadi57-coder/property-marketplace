@@ -36,6 +36,16 @@ class Conflict(AppError):
     detail = "Conflict"
 
 
+class Invalid(AppError):
+    status_code = 422
+    detail = "Invalid input"
+
+
+class TooLarge(AppError):
+    status_code = 413
+    detail = "Request body is too large"
+
+
 class RateLimited(AppError):
     status_code = 429
     detail = "Too many attempts. Try again later."

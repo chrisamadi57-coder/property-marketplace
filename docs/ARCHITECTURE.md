@@ -1,7 +1,15 @@
 # Architecture
 
-Status: health checks, identity tables, migrations, web authentication, roles and ownership
+Status: health checks, identity, authentication, ownership, properties, listings and photographs
 exist. Everything else is the design.
+
+## Listings and media (implemented)
+- The listing state machine is data (`listings/state.py`); every status change goes through it.
+- One function, `is_public`, defines public visibility. The public view omits the street address and
+  rounds coordinates to three decimals (about 100 m).
+- Uploads are checked (extension, signature, size, pixel count), re-encoded to JPEG without
+  metadata, and stored under random keys in a private bucket. Links are presigned and expire.
+- A change to a reviewed listing, its property or its photographs sends it back to review.
 
 ## Authentication (implemented)
 - Email + password (Argon2id) for the web; WhatsApp users are identified by BSUID/phone. Web

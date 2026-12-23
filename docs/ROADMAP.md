@@ -3,8 +3,8 @@
 | Section | Scope | Status | External need |
 |---|---|---|---|
 | 1 | Foundation, health checks, Docker | **PASS** | Docker |
-| 2 | Identity models, Alembic, registration, sessions, roles, ownership | **BLOCKED**: rerun `verify-docker.sh` | Docker |
-| 3 | Properties, listings, images, object storage | Not started | none (local S3-compatible server for tests, chosen here) |
+| 2 | Identity models, Alembic, registration, sessions, roles, ownership | **PASS** | Docker |
+| 3 | Properties, listings, images, object storage | **BLOCKED**: rerun `verify-docker.sh` | Docker |
 | 4 | Verification, moderation, audit | Not started | none |
 | 5 | Search and PostGIS | Not started | none |
 | 6 | WhatsApp webhooks, client, conversations | Not started | Meta test assets for the live part of the gate |

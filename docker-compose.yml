@@ -40,6 +40,51 @@ services:
       retries: 20
     restart: unless-stopped
 
+  # S3-compatible object storage for local use. Production uses Cloudflare R2 or similar.
+  storage:
+    image: chrislusf/seaweedfs:4.59
+    # Only the S3 gateway listens beyond the container: the internal APIs are unauthenticated.
+    command:
+      - server
+      - -ip=127.0.0.1
+      - -ip.bind=127.0.0.1
+      - -s3
+      - -s3.ip.bind=0.0.0.0
+      - -s3.port=8333
+      - -master.telemetry=false
+    environment:
+      AWS_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY:-marketplace}
+      AWS_SECRET_ACCESS_KEY: ${STORAGE_SECRET_KEY:?set STORAGE_SECRET_KEY in .env}
+    volumes:
+      - storage-data:/data
+    # Its own network: the web app, database and cache have no route to it.
+    networks: [storage]
+    ports:
+      - "127.0.0.1:${STORAGE_PORT:-8333}:8333"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/healthz"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  # Creates the private media bucket if it is missing, then exits.
+  init-storage:
+    build: ./backend
+    command: ["python", "-m", "app.cli", "init-storage"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-marketplace}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-marketplace}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      STORAGE_ENDPOINT: http://storage:8333
+      STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY:-marketplace}
+      STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY}
+      STORAGE_BUCKET: ${STORAGE_BUCKET:-property-media}
+    depends_on:
+      storage:
+        condition: service_healthy
+    networks: [storage]
+    restart: on-failure:5
+
   # Applies database migrations, then exits. The API starts only if this succeeds.
   migrate:
     build: ./backend
@@ -61,6 +106,13 @@ services:
       SESSION_IDLE_MINUTES: ${SESSION_IDLE_MINUTES:-60}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-marketplace}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-marketplace}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      STORAGE_ENDPOINT: http://storage:8333
+      # Photograph links are opened by the browser, which cannot resolve "storage".
+      STORAGE_PUBLIC_ENDPOINT: ${STORAGE_PUBLIC_ENDPOINT:-http://localhost:8333}
+      STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY:-marketplace}
+      STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY}
+      STORAGE_BUCKET: ${STORAGE_BUCKET:-property-media}
+    networks: [default, storage]
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
     depends_on:
@@ -69,6 +121,8 @@ services:
       redis:
         condition: service_healthy
       migrate:
+        condition: service_completed_successfully
+      init-storage:
         condition: service_completed_successfully
     restart: unless-stopped
 
@@ -83,6 +137,10 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+networks:
+  storage:
+
 volumes:
   postgres-data:
   redis-data:
+  storage-data:

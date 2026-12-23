@@ -10,7 +10,11 @@ pytestmark = pytest.mark.integration
 
 USERS = "/api/v1/admin/users"
 REASON = {"reason": "Reported for fraud"}
-PUBLIC = {("post", "/api/v1/auth/register"), ("post", "/api/v1/auth/login")}
+PUBLIC = {
+    ("post", "/api/v1/auth/register"),
+    ("post", "/api/v1/auth/login"),
+    ("get", "/api/v1/public/listings/{listing_id}"),
+}
 
 
 async def test_every_non_public_route_requires_authentication(api: Api) -> None:
@@ -21,7 +25,14 @@ async def test_every_non_public_route_requires_authentication(api: Api) -> None:
             if not path.startswith("/api/") or (method, path) in PUBLIC:
                 continue
             url = path.replace("{", "").replace("}", "")
-            for name in ("agent_id", "user_id", "session_id"):
+            for name in (
+                "agent_id",
+                "user_id",
+                "session_id",
+                "property_id",
+                "listing_id",
+                "image_id",
+            ):
                 url = url.replace(name, str(uuid.uuid4()))
             response = await client.request(method, url, json={})
             assert response.status_code == 401, f"{method} {path} -> {response.status_code}"

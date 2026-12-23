@@ -22,6 +22,15 @@ hashing), email-validator 2.4.0 (required by Pydantic `EmailStr`).
 
 Section 2 creates only the identity tables; each later table is added by its section's migration.
 
-Deferred until used: Pillow and S3 client (S3), Celery (S8), Sentry (S10).
+Added in Section 3: boto3 1.45.7 (S3 API, presigned URLs), Pillow 13.0.0 (image validation and
+re-encoding), python-multipart 0.0.37 (uploads), SeaweedFS 4.59 (local and test object store; the
+MinIO images were not used because their current tags could not be confirmed). Production target
+remains Cloudflare R2; **it has not been tested.** boto3 calls run in threads.
+
+**Open advisory:** CVE-2026-137940 (Pillow 13.0.0, `ImageMath` divide/modulo crash) has no fixed
+release. The app does not call `ImageMath` and decodes only JPEG, PNG and WebP. CI ignores exactly
+this ID; recheck whenever dependencies are updated.
+
+Deferred until used: Celery (S8), Sentry (S10).
 
 Image tags are pinned but not digest-pinned (Section 10).

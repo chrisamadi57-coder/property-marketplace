@@ -7,7 +7,10 @@ cd "$(dirname "$0")/.."
 export POSTGRES_USER=marketplace POSTGRES_DB=marketplace APP_ENV=test
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
 REDIS_PASSWORD=$(openssl rand -hex 24)
-export POSTGRES_PASSWORD REDIS_PASSWORD
+STORAGE_SECRET_KEY=$(openssl rand -hex 24)
+export POSTGRES_PASSWORD REDIS_PASSWORD STORAGE_SECRET_KEY
+export STORAGE_ACCESS_KEY=verify STORAGE_BUCKET=property-media
+export STORAGE_PORT=58333 STORAGE_PUBLIC_ENDPOINT=http://127.0.0.1:58333
 export POSTGRES_PORT=55432 REDIS_PORT=56379 API_PORT=58000 WEB_PORT=53000
 compose() { COMPOSE_DISABLE_ENV_FILE=1 docker compose -p marketplace-verify "$@"; }
 
@@ -28,7 +31,7 @@ expect_ready() {
 }
 
 compose up --detach --build --wait --wait-timeout 300 || fail "services did not become healthy"
-pass "all four services are healthy"
+pass "all services are healthy"
 
 # Every check ends in `|| fail`: `set -e` ignores a failure on the left of `&&`.
 curl -fsS "http://127.0.0.1:$API_PORT/health/live" >/dev/null || fail "API liveness"
@@ -47,7 +50,7 @@ pass "PostgreSQL 18"
 [[ "$(query 'SELECT postgis_version()')" == 3* ]] || fail "expected PostGIS 3"
 pass "PostGIS 3"
 
-[ "$(query 'SELECT version_num FROM alembic_version')" = "0001" ] || fail "migrations not applied"
+[ "$(query 'SELECT version_num FROM alembic_version')" = "0002" ] || fail "migrations not applied"
 pass "database migrated"
 
 api="http://127.0.0.1:$API_PORT/api/v1/auth"
@@ -62,6 +65,44 @@ new="$account,\"display_name\":\"Verify\",\"role\":\"agent\"}"
   fail "wrong password accepted"
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$api/me")" = 401 ] || fail "anonymous access"
 pass "registration and authentication"
+
+# --- media: property -> photograph -> listing -> public view ---
+base="http://127.0.0.1:$API_PORT/api/v1"
+sql() { compose exec -T postgres sh -c 'psql -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<<"$1"; }
+json_field() { sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p"; }
+tmp=$(mktemp -d)
+curl -fsS -D "$tmp/headers" -H 'Content-Type: application/json' -d "$account}" "$api/login" >"$tmp/login" ||
+  fail "login for media check"
+# The session cookie is Secure, so it is passed by hand over this local http connection.
+cookie=$(sed -n 's/^[Ss]et-[Cc]ookie: \([^;]*\).*/\1/p' "$tmp/headers" | head -n1)
+csrf=$(json_field csrf_token <"$tmp/login")
+send() { curl -sS -H "Cookie: $cookie" -H "X-CSRF-Token: $csrf" "$@"; }
+post() { send -H 'Content-Type: application/json' -d "$2" "$base/$1"; }
+
+property=$(post properties '{"category":"apartment","location":{"state":"Lagos","lga":"Ikeja","city":"Ikeja"}}' |
+  json_field id)
+[ -n "$property" ] || fail "property creation"
+base64 -d >"$tmp/photo.png" <<<'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+url=$(send -F "file=@$tmp/photo.png" "$base/properties/$property/images" | json_field url)
+[ -n "$url" ] || fail "photograph upload"
+[ "$(curl -s -o "$tmp/served" -w '%{http_code}' "$url")" = 200 ] || fail "signed photograph link"
+[ "$(curl -s -o /dev/null -w '%{http_code}' "${url%%\?*}")" = 403 ] || fail "bucket is not private"
+pass "photograph stored privately and served by signed link"
+
+listing=$(post listings "{\"property_id\":\"$property\",\"title\":\"Verification flat\",\"description\":\"Created by the Docker verification script.\",\"transaction_type\":\"rent\",\"price\":\"100\",\"payment_frequency\":\"annual\"}" |
+  json_field id)
+[ -n "$listing" ] || fail "listing creation"
+submit() { send -o /dev/null -w '%{http_code}' -X POST "$base/listings/$listing/submit"; }
+public() { curl -s -o /dev/null -w '%{http_code}' "$base/public/listings/$listing"; }
+[ "$(submit)" = 403 ] || fail "unverified provider could submit"
+sql "UPDATE agents SET identity_status = 'verified'" || fail "test verification"
+[ "$(submit)" = 200 ] || fail "listing submission"
+[ "$(public)" = 404 ] || fail "unapproved listing is public"
+# Stands in for moderation, which arrives in Section 4.
+sql "UPDATE listings SET status = 'approved'" || fail "test approval"
+[ "$(public)" = 200 ] || fail "approved listing is not public"
+pass "only an approved listing from a verified provider is public"
+rm -rf "$tmp"
 
 for service in api web; do
   uid=$(compose exec -T "$service" id -u) || fail "cannot inspect $service"

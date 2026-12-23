@@ -12,6 +12,9 @@ env:
   # Throwaway credentials for CI-only containers.
   TEST_DATABASE_URL: postgresql+psycopg://ci:ci-only-password@127.0.0.1:5432/marketplace_test
   TEST_REDIS_URL: redis://:ci-only-password@127.0.0.1:6379/15
+  TEST_STORAGE_ENDPOINT: http://127.0.0.1:8333
+  TEST_STORAGE_ACCESS_KEY: ci
+  TEST_STORAGE_SECRET_KEY: ci-only-password
 
 jobs:
   test:
@@ -38,6 +41,12 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       # Service containers cannot take a command, so Redis (with auth) is started here.
       - run: docker run -d --name redis -p 6379:6379 redis:8.12.2-trixie redis-server --requirepass ci-only-password
+      # Small volumes, because each test creates its own bucket.
+      - run: >-
+          docker run -d --name storage -p 8333:8333
+          -e AWS_ACCESS_KEY_ID=ci -e AWS_SECRET_ACCESS_KEY=ci-only-password
+          chrislusf/seaweedfs:4.59 server -s3 -master.telemetry=false -master.volumeSizeLimitMB=64
+      - run: timeout 60 sh -c 'until curl -fs http://127.0.0.1:8333/healthz; do sleep 2; done'
       - name: Install backend
         working-directory: backend
         run: pip install --require-hashes -r requirements.txt -r requirements-dev.txt
@@ -65,7 +74,10 @@ jobs:
       - name: Dependency audit
         run: |
           pip install pip-audit==2.10.1
-          pip-audit -r backend/requirements.txt --require-hashes --disable-pip
+          # CVE-2026-137940 (Pillow ImageMath crash): no fixed release on 2026-12-23 and the code
+          # never calls ImageMath. Remove this exception as soon as Pillow publishes a fix.
+          pip-audit -r backend/requirements.txt --require-hashes --disable-pip \
+            --ignore-vuln CVE-2026-137940
           pip-audit -r backend/requirements-dev.txt --require-hashes --disable-pip
           cd frontend && npm audit --audit-level=high
 

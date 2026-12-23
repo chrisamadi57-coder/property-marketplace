@@ -6,6 +6,8 @@ from typing import Any
 
 from alembic import context
 from sqlalchemy import create_engine, pool
+from sqlalchemy.dialects.postgresql.base import ischema_names
+from sqlalchemy.types import UserDefinedType
 
 from app.models import Base
 
@@ -16,9 +18,27 @@ if config.config_file_name and config.attributes.get("configure_logger", True):
 url = config.attributes.get("database_url") or os.environ["DATABASE_URL"]
 
 
+# Created by migrations and deliberately not mapped by the ORM.
+UNMAPPED = {("column", "geo"), ("index", "ix_properties_geo")}
+
+
+class _Geography(UserDefinedType[str]):
+    """Lets reflection recognise the PostGIS column that the ORM does not map."""
+
+    cache_ok = True
+
+    def __init__(self, *_: object) -> None:
+        pass
+
+
+ischema_names.setdefault("geography", _Geography)
+
+
 def include_name(name: str | None, type_: str, parent_names: Any) -> bool:
     # Tables owned by PostGIS are not ours to manage.
-    return not (type_ == "table" and name not in Base.metadata.tables)
+    if type_ == "table":
+        return name in Base.metadata.tables
+    return (type_, name) not in UNMAPPED
 
 
 def run_migrations() -> None:

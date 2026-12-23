@@ -30,3 +30,7 @@ select = ["E", "F", "I", "UP", "B", "ASYNC", "S", "SIM"]
 strict = true
 python_version = "3.12"
 plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["boto3.*", "botocore.*"]
+ignore_missing_imports = true

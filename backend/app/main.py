@@ -9,12 +9,16 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.core.config import Settings, get_settings
 from app.core.database import create_engine
-from app.core.http import register_exception_handlers
+from app.core.http import BodyLimitMiddleware, register_exception_handlers
 from app.core.redis import create_redis
 from app.health.router import router as health_router
 from app.modules.administration.router import router as administration_router
 from app.modules.agents.router import router as agents_router
 from app.modules.authentication.router import router as authentication_router
+from app.modules.listings.router import public_router as public_listings_router
+from app.modules.listings.router import router as listings_router
+from app.modules.media.storage import ObjectStorage
+from app.modules.properties.router import router as properties_router
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -31,6 +35,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.engine = engine
         app.state.session_factory = async_sessionmaker(engine, expire_on_commit=False)
         app.state.redis = redis
+        app.state.storage = ObjectStorage.from_settings(settings)
         try:
             yield
         finally:
@@ -47,9 +52,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url=None if production else "/openapi.json",
     )
     app.state.settings = settings
+    app.add_middleware(BodyLimitMiddleware, max_upload_bytes=settings.max_upload_bytes)
     register_exception_handlers(app)
     app.include_router(health_router)
     app.include_router(authentication_router)
     app.include_router(agents_router)
     app.include_router(administration_router)
+    app.include_router(properties_router)
+    app.include_router(listings_router)
+    app.include_router(public_listings_router)
     return app

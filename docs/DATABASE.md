@@ -1,7 +1,8 @@
 # Database design
 
-**Implemented (migration `0001`): `users`, `agents`, `user_sessions`, `audit_logs`, and the
-PostGIS extension.** Every other table below is still design only and arrives with its section.
+**Implemented:** migration `0001` (`users`, `agents`, `user_sessions`, `audit_logs`, PostGIS) and
+`0002` (`locations`, `properties`, `listings`, `property_images`). Every other table below is still
+design only and arrives with its section.
 Schema changes are made only through Alembic (`backend/migrations`).
 
 Conventions: UUID primary keys (`uuidv7()`, native in PostgreSQL 18); `created_at`/`updated_at`
@@ -44,6 +45,27 @@ listing_matches *─0..1 notification_deliveries
 with source message), `outbox_events` (type, payload, dispatched_at), and
 `notification_delivery_matches` (which matches a digest or alert covered).
 
+## As built in Section 3
+- `locations.key` is a unique, case-folded `state|lga|city|neighbourhood`.
+- `properties.latitude/longitude` are stored; `geo` is generated from them by the database and
+  GiST-indexed. Removal is soft (`deleted_at`).
+- Photographs belong to the property and are shown by each of its listings.
+- `uq_listings_one_open_per_property`: one listing per property and transaction type among
+  pending_review, approved and suspended. Drafts and history are unlimited.
+- `property_images`: `ready` (false while uploading), `deleted_at`, `purged_at` (objects confirmed
+  removed). Order changes are serialised by a lock on the property.
+- Writers lock the property first, then its listings.
+- The partial index for public search arrives with Section 5.
+
+## Listing states
+```
+draft -submit-> pending_review -approve-> approved -close-> rented | sold | leased
+                      |                      |-expire-> expired -submit-> pending_review
+                      '-reject-> rejected    '-content change-> pending_review
+```
+Editing a rejected or expired listing returns it to draft. An administrator can suspend any listing
+that is not closed; reinstating returns it to draft. `withdraw` returns pending or approved to draft.
+
 ## Verification is four separate facts
 Identity (`agents.identity_status`), business (`agents.business_status`), listing authority
 (`listings.authority_status`) and physical property inspection (not offered in the MVP; the UI
@@ -51,5 +73,6 @@ must never imply it).
 
 ## Deletion policy
 Users, providers and listings are deactivated, not deleted (`RESTRICT` on their references).
-Images, saved-listing rows and sessions cascade with their parent. Audit rows never cascade;
+Saved-listing rows and sessions cascade with their parent. Properties and images are soft
+deleted so that stored files can be removed reliably; never-published draft listings may be deleted. Audit rows never cascade;
 `actor_id` is kept. Erasure requests anonymise the user row and delete identity documents.

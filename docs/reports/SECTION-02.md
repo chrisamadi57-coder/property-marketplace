@@ -1,9 +1,10 @@
 # SECTION: 2, Database and authentication
 
-Date: 2026-12-23. **COMPLETION STATUS: BLOCKED**
+Date: 2026-12-23. **COMPLETION STATUS: PASS**
 
-All Section 2 tests pass. The block is a regression check: this section changes the Docker image,
-`docker-compose.yml` and `verify-docker.sh`, and the changed stack has not run on real Docker.
+All Section 2 tests pass. The changed Docker stack was verified by the project owner, who reported
+that `verify-docker.sh` ended with "Docker gate passed." and exit code 0 (raw output not seen by
+the build agent).
 
 ## Gate
 | Required test | Result |
@@ -15,7 +16,7 @@ All Section 2 tests pass. The block is a regression check: this section changes 
 | Invalid credentials are rejected | PASS |
 | Role restrictions work | PASS |
 | Unauthorised resource access is blocked | PASS |
-| Docker stack with migrations (regression) | **NOT RUN** |
+| Docker stack with migrations (regression) | PASS (run by the project owner) |
 
 ## IMPLEMENTATION
 **Features:** migration `0001` (users, agents, user_sessions, audit_logs, PostGIS); registration;
@@ -51,9 +52,6 @@ database. Compose v5.8.1 with rootless Podman and a stand-in image showed that `
 succeeds after a successful one-shot service and stops the API when it fails. The new checks in
 `verify-docker.sh` passed against the app run natively.
 
-### To clear the block
-`bash scripts/verify-docker.sh` → expect `Docker gate passed.` and exit code 0.
-
 ## ISSUES
 | Problem | Root cause | Fix |
 |---|---|---|
@@ -83,4 +81,4 @@ public launch. No penetration test or image OS scan. The audit trigger does not 
 superuser, and the app currently connects as one (use a restricted role in Section 10).
 
 ## NEXT ACTION
-Run the Docker verification. Section 3 starts only after it passes and you approve.
+None. Section 3 was approved after this section passed.

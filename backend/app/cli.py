@@ -2,6 +2,8 @@
 
     python -m app.cli create-admin EMAIL "Display Name"
     python -m app.cli set-status EMAIL active|suspended "reason"
+    python -m app.cli init-storage      create the media bucket if it is missing
+    python -m app.cli purge-media       retry removal of deleted or abandoned images
 
 The password is read from a prompt (or ADMIN_PASSWORD), never from the command line.
 """
@@ -17,10 +19,13 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings, get_settings
 from app.core.database import create_engine
+from app.core.errors import ServiceUnavailable
 from app.modules.administration import service as administration
 from app.modules.audit_logs import service as audit
 from app.modules.authentication import passwords
 from app.modules.authentication.schemas import PASSWORD_MAX, PASSWORD_MIN
+from app.modules.media import service as media
+from app.modules.media.storage import ObjectStorage
 from app.modules.users import repository as users
 from app.modules.users.models import Role, User, UserStatus
 
@@ -62,11 +67,29 @@ async def set_status(session: AsyncSession, email: str, status: str, reason: str
     )
 
 
+async def run_storage(command: str, session: AsyncSession, settings: Settings) -> None:
+    storage = ObjectStorage.from_settings(settings)
+    if storage is None:
+        raise CommandError("Set STORAGE_ENDPOINT, STORAGE_BUCKET and the storage keys")
+    try:
+        if command == "init-storage":
+            await storage.ensure_bucket()
+        else:
+            done, failed = await media.purge_pending(session, storage)
+            print(f"purged {done}, failed {failed}")
+            if failed:
+                raise CommandError("Some objects could not be removed; run again later")
+    except ServiceUnavailable as exc:
+        raise CommandError(exc.detail) from exc
+
+
 async def run(args: argparse.Namespace, settings: Settings) -> None:
     engine = create_engine(settings)
     try:
         async with async_sessionmaker(engine, expire_on_commit=False)() as session:
-            if args.command == "create-admin":
+            if args.command in ("init-storage", "purge-media"):
+                await run_storage(args.command, session, settings)
+            elif args.command == "create-admin":
                 password = os.environ.get("ADMIN_PASSWORD") or getpass.getpass("Password: ")
                 await create_admin(session, args.email, args.name, password)
             else:
@@ -85,6 +108,8 @@ def main(argv: list[str] | None = None) -> int:
     status.add_argument("email")
     status.add_argument("status", choices=[s.value for s in UserStatus])
     status.add_argument("reason")
+    commands.add_parser("init-storage")
+    commands.add_parser("purge-media")
     args = parser.parse_args(argv)
     try:
         asyncio.run(run(args, get_settings()))

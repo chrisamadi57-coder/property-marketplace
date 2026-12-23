@@ -6,11 +6,13 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
+import boto3
 import httpx
 import psycopg
 import pytest
 from alembic import command
 from alembic.config import Config
+from botocore.config import Config as BotoConfig
 from fastapi import FastAPI
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -162,4 +164,50 @@ def api_settings(database_url: str, real_urls: tuple[str, str]) -> dict[str, Any
 @pytest.fixture
 async def api(api_settings: dict[str, Any]) -> AsyncIterator[Api]:
     async with running_api(make_settings(**api_settings)) as running:
+        yield running
+
+
+@pytest.fixture
+def storage_settings() -> Iterator[dict[str, Any]]:
+    """A private bucket per test on the real test object store. Missing service fails."""
+    import os
+
+    names = ("TEST_STORAGE_ENDPOINT", "TEST_STORAGE_ACCESS_KEY", "TEST_STORAGE_SECRET_KEY")
+    if not all(os.environ.get(n) for n in names):
+        pytest.fail(f"Set {', '.join(names)} (see README, Testing).")
+    settings = {
+        "storage_endpoint": os.environ[names[0]],
+        "storage_access_key": os.environ[names[1]],
+        "storage_secret_key": os.environ[names[2]],
+        "storage_bucket": f"test-{uuid.uuid4().hex}",
+    }
+    client = s3_client(settings)
+    client.create_bucket(Bucket=settings["storage_bucket"])
+    yield settings
+    for key in bucket_keys(settings):
+        client.delete_object(Bucket=settings["storage_bucket"], Key=key)
+    client.delete_bucket(Bucket=settings["storage_bucket"])
+
+
+def s3_client(settings: dict[str, Any]) -> Any:
+    return boto3.client(
+        "s3",
+        endpoint_url=settings["storage_endpoint"],
+        aws_access_key_id=settings["storage_access_key"],
+        aws_secret_access_key=settings["storage_secret_key"],
+        region_name="auto",
+        config=BotoConfig(signature_version="s3v4", s3={"addressing_style": "path"}),
+    )
+
+
+def bucket_keys(settings: dict[str, Any]) -> list[str]:
+    listed = s3_client(settings).list_objects_v2(Bucket=settings["storage_bucket"])
+    return sorted(item["Key"] for item in listed.get("Contents", []))
+
+
+@pytest.fixture
+async def media_api(
+    api_settings: dict[str, Any], storage_settings: dict[str, Any]
+) -> AsyncIterator[Api]:
+    async with running_api(make_settings(**api_settings, **storage_settings)) as running:
         yield running
