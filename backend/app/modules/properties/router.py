@@ -6,6 +6,7 @@ from starlette.datastructures import UploadFile
 
 from app.core.config import Settings
 from app.core.errors import Invalid, TooLarge
+from app.core.http import UPLOAD_OPENAPI
 from app.modules.authentication import rate_limit
 from app.modules.authentication.dependencies import CurrentUser, DbSession, require_roles
 from app.modules.media import service as media
@@ -63,24 +64,8 @@ async def remove(property_id: uuid.UUID, user: Provider, db: DbSession, request:
     await service.delete(db, _storage(request), user, property_id)
 
 
-_UPLOAD_DOC = {
-    "requestBody": {
-        "required": True,
-        "content": {
-            "multipart/form-data": {
-                "schema": {
-                    "type": "object",
-                    "required": ["file"],
-                    "properties": {"file": {"type": "string", "format": "binary"}},
-                }
-            }
-        },
-    }
-}
-
-
 @router.post(
-    "/{property_id}/images", status_code=status.HTTP_201_CREATED, openapi_extra=_UPLOAD_DOC
+    "/{property_id}/images", status_code=status.HTTP_201_CREATED, openapi_extra=UPLOAD_OPENAPI
 )
 async def upload_image(
     property_id: uuid.UUID, user: Provider, db: DbSession, request: Request

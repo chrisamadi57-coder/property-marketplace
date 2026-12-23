@@ -51,11 +51,16 @@ class ObjectStorage:
         self.url_ttl = url_ttl
 
     @classmethod
-    def from_settings(cls, settings: Settings) -> "ObjectStorage | None":
+    def from_settings(
+        cls, settings: Settings, *, documents: bool = False
+    ) -> "ObjectStorage | None":
+        """`documents=True` is the separate bucket for verification evidence."""
         endpoint, bucket = settings.storage_endpoint, settings.storage_bucket
         access, secret = settings.storage_access_key, settings.storage_secret_key
         if not (endpoint and bucket and access and secret):
             return None
+        if documents:
+            bucket = settings.storage_documents_bucket or f"{bucket}-documents"
         return cls(
             endpoint=endpoint,
             public_endpoint=settings.storage_public_endpoint or endpoint,
@@ -80,6 +85,15 @@ class ObjectStorage:
             Body=data,
             ContentType=content_type,
         )
+
+    async def get(self, key: str) -> bytes:
+        def read() -> bytes:
+            response = self._client.get_object(Bucket=self.bucket, Key=key)
+            data: bytes = response["Body"].read()
+            return data
+
+        result: bytes = await self._call(read)
+        return result
 
     async def delete(self, key: str) -> None:
         await self._call(self._client.delete_object, Bucket=self.bucket, Key=key)

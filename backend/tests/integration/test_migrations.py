@@ -8,7 +8,18 @@ from tests.integration.conftest import DatabaseFactory, alembic_config
 
 pytestmark = pytest.mark.integration
 
-TABLES = {"users", "agents", "user_sessions", "audit_logs"}
+TABLES = {
+    "users",
+    "agents",
+    "user_sessions",
+    "audit_logs",
+    "locations",
+    "properties",
+    "listings",
+    "property_images",
+    "agent_documents",
+    "reports",
+}
 
 
 def tables(url: str) -> set[str]:

@@ -33,6 +33,10 @@ class Listing(UUIDPrimaryKey, Timestamps, Base):
         CheckConstraint(in_list("status", tuple(s.value for s in Status)), name="status_valid"),
         CheckConstraint(in_list("transaction_type", TRANSACTION_TYPES), name="transaction_valid"),
         CheckConstraint(in_list("payment_frequency", FREQUENCIES), name="frequency_valid"),
+        CheckConstraint(
+            "authority_status IN ('unverified', 'pending', 'verified', 'rejected', 'suspended')",
+            name="authority_valid",
+        ),
         CheckConstraint("price > 0", name="price_positive"),
         CheckConstraint("currency ~ '^[A-Z]{3}$'", name="currency_format"),
         CheckConstraint(
@@ -40,6 +44,7 @@ class Listing(UUIDPrimaryKey, Timestamps, Base):
             "(transaction_type <> 'rent' OR payment_frequency <> 'one_off')",
             name="frequency_matches_transaction",
         ),
+        Index("ix_listings_status_updated", "status", "updated_at"),
         Index(
             "uq_listings_one_open_per_property",
             "property_id",

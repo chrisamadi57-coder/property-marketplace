@@ -31,7 +31,7 @@ class Action(StrEnum):
 
 CLOSED = (Status.RENTED, Status.SOLD, Status.LEASED)
 # At most one listing per property and transaction type may be in these.
-OPEN = (Status.PENDING_REVIEW, Status.APPROVED, Status.SUSPENDED)
+OPEN = (Status.PENDING_REVIEW, Status.APPROVED)
 CLOSED_STATUS_FOR = {"rent": Status.RENTED, "sale": Status.SOLD, "lease": Status.LEASED}
 
 _S, _A = Status, Action

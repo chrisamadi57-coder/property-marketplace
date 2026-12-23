@@ -86,11 +86,17 @@ async def list_own(
     return (await session.scalars(statement)).all()
 
 
-async def _listings_to_review(session: AsyncSession, prop: Property) -> None:
+# Changing any of these can turn the record into a different property.
+_IDENTIFYING = ("category", "location", "street_address", "latitude", "longitude")
+
+
+async def _listings_to_review(
+    session: AsyncSession, prop: Property, *, reset_authority: bool = False
+) -> None:
     """A change to the property or its pictures sends reviewed listings back to review."""
     # Imported here: listings depends on properties, and only this function needs the reverse.
+    from app.modules.listings import service as listing_rules
     from app.modules.listings.models import Listing
-    from app.modules.listings.service import mark_content_changed
     from app.modules.listings.state import CLOSED, Status
 
     rows = await session.scalars(
@@ -104,7 +110,9 @@ async def _listings_to_review(session: AsyncSession, prop: Property) -> None:
         raise Conflict("The property cannot be changed while a listing is suspended")
     for item in listings:
         if item.status not in CLOSED:
-            mark_content_changed(item)
+            listing_rules.mark_content_changed(item)
+            if reset_authority:
+                listing_rules.reset_authority(item)
 
 
 async def update(
@@ -113,8 +121,11 @@ async def update(
     prop = await get_owned(session, user, property_id, lock=True)
     current = _current(prop)
     merged = validate_merged(PropertyData, current, patch.model_dump(exclude_unset=True))
-    if merged.model_dump() != PropertyData.model_validate(current).model_dump():
-        await _listings_to_review(session, prop)
+    before = PropertyData.model_validate(current).model_dump()
+    after = merged.model_dump()
+    if after != before:
+        moved = any(before[name] != after[name] for name in _IDENTIFYING)
+        await _listings_to_review(session, prop, reset_authority=moved)
         for name in _FIELDS:
             setattr(prop, name, getattr(merged, name))
         prop.location = await locations.get_or_create(session, merged.location)

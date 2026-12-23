@@ -52,6 +52,9 @@ services:
       - -s3.ip.bind=0.0.0.0
       - -s3.port=8333
       - -master.telemetry=false
+      # Each bucket needs its own volumes; keep them small so a modest disk is enough.
+      - -volume.max=100
+      - -master.volumeSizeLimitMB=128
     environment:
       AWS_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY:-marketplace}
       AWS_SECRET_ACCESS_KEY: ${STORAGE_SECRET_KEY:?set STORAGE_SECRET_KEY in .env}
@@ -104,6 +107,7 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       SESSION_LIFETIME_HOURS: ${SESSION_LIFETIME_HOURS:-12}
       SESSION_IDLE_MINUTES: ${SESSION_IDLE_MINUTES:-60}
+      LISTING_LIFETIME_DAYS: ${LISTING_LIFETIME_DAYS:-90}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-marketplace}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-marketplace}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       STORAGE_ENDPOINT: http://storage:8333

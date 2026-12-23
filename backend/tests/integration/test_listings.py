@@ -47,7 +47,12 @@ async def test_public_view_hides_private_details(api: Api) -> None:
     response = await api.client().get(f"/api/v1/public/listings/{listing}")
     body = response.json()
     assert (body["latitude"], body["longitude"]) == (6.448, 3.472)
-    assert body["provider"] == {"name": "Test User", "type": "owner", "identity_verified": True}
+    assert body["provider"] == {
+        "name": "Test User",
+        "type": "owner",
+        "identity_verified": True,
+        "business_verified": False,
+    }
     assert body["property_inspected"] is False
     for secret in ("Secret Close", "street_address", "owner@example.com", "rejection_reason"):
         assert secret not in response.text

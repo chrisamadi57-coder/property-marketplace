@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     storage_bucket: str | None = None
     # Address clients use in presigned URLs, when it differs from the one the API uses.
     storage_public_endpoint: str | None = None
+    # Identity documents are kept apart from photographs. Default: "<STORAGE_BUCKET>-documents".
+    storage_documents_bucket: str | None = None
     storage_region: str = "auto"
     storage_url_ttl_seconds: int = Field(default=3600, ge=60, le=604800)
 
@@ -50,6 +52,9 @@ class Settings(BaseSettings):
     max_image_pixels: int = Field(default=40_000_000, ge=10_000)
     max_images_per_property: int = Field(default=20, ge=1, le=100)
     upload_rate_limit_per_user: int = Field(default=100, ge=1)
+    max_documents_per_agent: int = Field(default=30, ge=1, le=200)
+    report_rate_limit_per_user: int = Field(default=20, ge=1)
+    listing_lifetime_days: int = Field(default=90, ge=1, le=730)
 
     @field_validator("database_url")
     @classmethod

@@ -2,9 +2,9 @@
 
 A WhatsApp-first marketplace for renting, buying and leasing property.
 
-**Status: Sections 1-3 are complete.** See [the Section 3 report](docs/reports/SECTION-03.md).
-Verification and moderation, search and WhatsApp do not exist yet, so no listing can be approved
-through the product.
+**Status: Sections 1-3 are complete. Section 4 (verification and moderation) is built and its tests
+pass, but it is BLOCKED until the changed Docker stack is verified.** See
+[the report](docs/reports/SECTION-04.md). Search, WhatsApp and the dashboards do not exist yet.
 
 ## Run with Docker
 
@@ -59,7 +59,7 @@ Any S3-compatible service works, including Cloudflare R2. To run one locally, do
 set -a; . ./.env; set +a
 AWS_ACCESS_KEY_ID="$STORAGE_ACCESS_KEY" AWS_SECRET_ACCESS_KEY="$STORAGE_SECRET_KEY" \
   weed server -dir=/var/tmp/marketplace-media -ip=127.0.0.1 -ip.bind=127.0.0.1 \
-  -s3 -s3.port=8333 -master.volumeSizeLimitMB=128 -master.telemetry=false
+  -s3 -s3.port=8333 -volume.max=100 -master.volumeSizeLimitMB=128 -master.telemetry=false
 ```
 
 Set `STORAGE_ENDPOINT=http://127.0.0.1:8333`, then once: `python -m app.cli init-storage` (from
@@ -78,7 +78,8 @@ npm run test:e2e          # the API must be running; uses ports 3100 and 3101
 ```
 
 Integration tests need real PostgreSQL, Redis and object storage (`TEST_DATABASE_URL`,
-`TEST_REDIS_URL`, `TEST_STORAGE_*`). Use a disposable store whose keys match `TEST_STORAGE_*`.
+`TEST_REDIS_URL`, `TEST_STORAGE_*`). Use a disposable store whose keys match `TEST_STORAGE_*`, started with `-volume.max=500`
+(every storage test creates its own buckets).
 They fail, not skip, when those are missing, and refuse a database whose name does not end
 in `_test`. The database user needs `CREATEDB`: each test clones its own temporary database.
 
@@ -110,11 +111,25 @@ need the `X-CSRF-Token` header returned by login and `/me`.
 | POST | `/api/v1/listings/{id}/submit` | its provider | identity must be verified |
 | POST | `/api/v1/listings/{id}/withdraw`, `/pause`, `/resume`, `/close` | its provider | close = rented, sold or leased |
 | GET | `/api/v1/public/listings/{id}` | anyone | only if approved and available, else 404 |
+| POST | `/api/v1/verification/documents?kind=&listing_id=` | owner, agent | multipart `file`; PDF, JPEG, PNG |
+| GET | `/api/v1/verification/documents` | owner, agent | own documents |
+| GET | `/api/v1/verification/documents/{id}/content` | its owner, admin | download; admin views are audited |
+| DELETE | `/api/v1/verification/documents/{id}` | its owner | only unreviewed, not while pending |
+| POST | `/api/v1/verification/{kind}/submit`, `/withdraw` | owner, agent | identity, business, listing_authority |
+| POST | `/api/v1/public/listings/{id}/reports` | signed in | reason + details; not your own listing |
+| GET | `/api/v1/admin/verifications?kind=` | admin | pending requests with their documents |
+| GET | `/api/v1/admin/agents/{id}/documents` | admin | |
+| POST | `/api/v1/admin/verifications/{kind}/{subject_id}/{decision}` | admin | verify, reject, suspend, reinstate |
+| GET | `/api/v1/admin/listings?status=` | admin | default: pending_review, oldest first |
+| POST | `/api/v1/admin/listings/{id}/approve`, `/reject` | admin | must send the reviewed `version` |
+| POST | `/api/v1/admin/listings/{id}/suspend`, `/reinstate` | admin | needs `reason` |
+| GET, POST | `/api/v1/admin/reports[/{id}/resolve\|dismiss]` | admin | |
+| GET | `/api/v1/admin/audit-logs` | admin | filter by `entity_type`, `entity_id` |
 | GET | `/api/v1/admin/users` | admin | `limit` 1-100, `offset` |
 | POST | `/api/v1/admin/users/{id}/suspend`, `/reactivate` | admin | needs `reason`; audited |
 
 Operator commands: `python -m app.cli create-admin|set-status|init-storage|purge-media`.
-Run `purge-media` now and then to remove files left behind by failed deletions or uploads.
+Run `purge-media` now and then to remove files left behind by failed deletions or uploads (photographs and documents).
 
 ## Layout
 
@@ -132,3 +147,10 @@ docs                  plan, architecture, database, roadmap, credentials, decisi
 After changing `requirements*.in`, regenerate locks:
 `uv pip compile --universal --python-version 3.12 --generate-hashes requirements.in -o requirements.txt`
 (then the same for `requirements-dev`).
+
+## Moderating (until the dashboard exists, Section 9)
+
+Sign in as an administrator at `/docs` (development only) or with any HTTP client. A provider
+uploads a document and submits it; you read the queue, download the document and decide, sending the
+`document_ids` you looked at. Then approve listings from `/api/v1/admin/listings` with their
+`version`.

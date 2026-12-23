@@ -2,8 +2,8 @@
 
     python -m app.cli create-admin EMAIL "Display Name"
     python -m app.cli set-status EMAIL active|suspended "reason"
-    python -m app.cli init-storage      create the media bucket if it is missing
-    python -m app.cli purge-media       retry removal of deleted or abandoned images
+    python -m app.cli init-storage      create the media buckets if missing
+    python -m app.cli purge-media       retry removal of deleted or abandoned files
 
 The password is read from a prompt (or ADMIN_PASSWORD), never from the command line.
 """
@@ -21,6 +21,7 @@ from app.core.config import Settings, get_settings
 from app.core.database import create_engine
 from app.core.errors import ServiceUnavailable
 from app.modules.administration import service as administration
+from app.modules.agents import documents
 from app.modules.audit_logs import service as audit
 from app.modules.authentication import passwords
 from app.modules.authentication.schemas import PASSWORD_MAX, PASSWORD_MIN
@@ -69,13 +70,17 @@ async def set_status(session: AsyncSession, email: str, status: str, reason: str
 
 async def run_storage(command: str, session: AsyncSession, settings: Settings) -> None:
     storage = ObjectStorage.from_settings(settings)
-    if storage is None:
+    private = ObjectStorage.from_settings(settings, documents=True)
+    if storage is None or private is None:
         raise CommandError("Set STORAGE_ENDPOINT, STORAGE_BUCKET and the storage keys")
     try:
         if command == "init-storage":
             await storage.ensure_bucket()
+            await private.ensure_bucket()
         else:
-            done, failed = await media.purge_pending(session, storage)
+            images = await media.purge_pending(session, storage)
+            files = await documents.purge_pending(session, private)
+            done, failed = images[0] + files[0], images[1] + files[1]
             print(f"purged {done}, failed {failed}")
             if failed:
                 raise CommandError("Some objects could not be removed; run again later")

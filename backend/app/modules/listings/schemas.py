@@ -52,6 +52,8 @@ class ListingOut(BaseModel):
 
     id: uuid.UUID
     property_id: uuid.UUID
+    provider_id: uuid.UUID
+    authority_status: str
     title: str
     description: str
     transaction_type: str
@@ -73,6 +75,7 @@ class PublicProvider(BaseModel):
     name: str
     type: str
     identity_verified: bool
+    business_verified: bool
 
 
 class PublicListingOut(BaseModel):
@@ -99,5 +102,7 @@ class PublicListingOut(BaseModel):
     amenities: list[str]
     images: list[ImageOut]
     provider: PublicProvider
+    # The provider's right to offer this property was checked.
+    listing_authority_verified: bool
     # A verified provider does not mean anyone inspected this property.
     property_inspected: bool = False

@@ -1,6 +1,7 @@
 """Shared exception handlers."""
 
 import re
+from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -27,7 +28,22 @@ def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(RequestValidationError, _validation_error)
 
 
-_UPLOAD_PATH = re.compile(r"^/api/v1/properties/[^/]+/images/?$")
+_UPLOAD_PATH = re.compile(r"^/api/v1/(properties/[^/]+/images|verification/documents)/?$")
+# Upload routes read the form themselves (after authorisation), so describe it by hand.
+UPLOAD_OPENAPI: dict[str, Any] = {
+    "requestBody": {
+        "required": True,
+        "content": {
+            "multipart/form-data": {
+                "schema": {
+                    "type": "object",
+                    "required": ["file"],
+                    "properties": {"file": {"type": "string", "format": "binary"}},
+                }
+            }
+        },
+    }
+}
 _MULTIPART_OVERHEAD = 16 * 1024
 JSON_BODY_LIMIT = 128 * 1024
 

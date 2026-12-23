@@ -182,11 +182,18 @@ def storage_settings() -> Iterator[dict[str, Any]]:
         "storage_bucket": f"test-{uuid.uuid4().hex}",
     }
     client = s3_client(settings)
-    client.create_bucket(Bucket=settings["storage_bucket"])
+    buckets = (settings["storage_bucket"], documents_bucket(settings))
+    for bucket in buckets:
+        client.create_bucket(Bucket=bucket)
     yield settings
-    for key in bucket_keys(settings):
-        client.delete_object(Bucket=settings["storage_bucket"], Key=key)
-    client.delete_bucket(Bucket=settings["storage_bucket"])
+    for bucket in buckets:
+        for key in bucket_keys(settings, bucket):
+            client.delete_object(Bucket=bucket, Key=key)
+        client.delete_bucket(Bucket=bucket)
+
+
+def documents_bucket(settings: dict[str, Any]) -> str:
+    return f"{settings['storage_bucket']}-documents"
 
 
 def s3_client(settings: dict[str, Any]) -> Any:
@@ -200,8 +207,9 @@ def s3_client(settings: dict[str, Any]) -> Any:
     )
 
 
-def bucket_keys(settings: dict[str, Any]) -> list[str]:
-    listed = s3_client(settings).list_objects_v2(Bucket=settings["storage_bucket"])
+def bucket_keys(settings: dict[str, Any], bucket: str | None = None) -> list[str]:
+    name = bucket or settings["storage_bucket"]
+    listed = s3_client(settings).list_objects_v2(Bucket=name)
     return sorted(item["Key"] for item in listed.get("Contents", []))
 
 

@@ -3,6 +3,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request, status
 
+from app.modules.agents.models import VerificationStatus
 from app.modules.authentication.dependencies import CurrentUser, DbSession, require_roles
 from app.modules.listings import service
 from app.modules.listings.schemas import (
@@ -112,5 +113,7 @@ async def public_read(listing_id: uuid.UUID, db: DbSession, request: Request) ->
             name=listing.provider.business_name or owner.display_name,
             type=owner.role,
             identity_verified=True,  # get_public only returns verified providers
+            business_verified=listing.provider.business_status == VerificationStatus.VERIFIED,
         ),
+        listing_authority_verified=listing.authority_status == VerificationStatus.VERIFIED,
     )

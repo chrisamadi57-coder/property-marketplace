@@ -14,10 +14,13 @@ from app.core.redis import create_redis
 from app.health.router import router as health_router
 from app.modules.administration.router import router as administration_router
 from app.modules.agents.router import router as agents_router
+from app.modules.agents.verification_router import router as verification_router
 from app.modules.authentication.router import router as authentication_router
 from app.modules.listings.router import public_router as public_listings_router
 from app.modules.listings.router import router as listings_router
 from app.modules.media.storage import ObjectStorage
+from app.modules.moderation.router import report_router
+from app.modules.moderation.router import router as moderation_router
 from app.modules.properties.router import router as properties_router
 
 
@@ -36,6 +39,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.session_factory = async_sessionmaker(engine, expire_on_commit=False)
         app.state.redis = redis
         app.state.storage = ObjectStorage.from_settings(settings)
+        app.state.document_storage = ObjectStorage.from_settings(settings, documents=True)
         try:
             yield
         finally:
@@ -61,4 +65,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(properties_router)
     app.include_router(listings_router)
     app.include_router(public_listings_router)
+    app.include_router(verification_router)
+    app.include_router(moderation_router)
+    app.include_router(report_router)
     return app

@@ -1,7 +1,8 @@
 # Database design
 
 **Implemented:** migration `0001` (`users`, `agents`, `user_sessions`, `audit_logs`, PostGIS) and
-`0002` (`locations`, `properties`, `listings`, `property_images`). Every other table below is still
+`0002` (`locations`, `properties`, `listings`, `property_images`), `0003` (`agent_documents`,
+`reports`). Every other table below is still
 design only and arrives with its section.
 Schema changes are made only through Alembic (`backend/migrations`).
 
@@ -51,11 +52,20 @@ with source message), `outbox_events` (type, payload, dispatched_at), and
   GiST-indexed. Removal is soft (`deleted_at`).
 - Photographs belong to the property and are shown by each of its listings.
 - `uq_listings_one_open_per_property`: one listing per property and transaction type among
-  pending_review, approved and suspended. Drafts and history are unlimited.
+  pending_review and approved. Drafts and history are unlimited. While any listing of a property is
+  suspended, none can be submitted or approved (enforced in the service since migration `0003`).
 - `property_images`: `ready` (false while uploading), `deleted_at`, `purged_at` (objects confirmed
   removed). Order changes are serialised by a lock on the property.
 - Writers lock the property first, then its listings.
 - The partial index for public search arrives with Section 5.
+
+## As built in Section 4
+- `agent_documents`: files in a separate private bucket; `listing_id` only for listing authority;
+  reviewed documents are kept with reviewer, time and note.
+- `reports`: one open report per reporter and listing.
+- Verification states (identity, business, listing authority): unverified -> pending -> verified or
+  rejected; suspended from any state, reinstated to unverified. Renaming a business, moving a
+  property or changing the transaction type returns the related check to unverified.
 
 ## Listing states
 ```

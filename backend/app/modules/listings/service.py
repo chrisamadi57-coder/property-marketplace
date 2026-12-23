@@ -8,7 +8,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import Conflict, Forbidden, NotFound
 from app.core.validation import validate_merged
+from app.modules.agents.documents_models import AgentDocument
 from app.modules.agents.models import Agent, VerificationStatus
+from app.modules.agents.verification import Step, advance
 from app.modules.authentication.permissions import require_owner
 from app.modules.listings.models import Listing
 from app.modules.listings.schemas import ListingCreate, ListingData, ListingOut, ListingPatch
@@ -46,6 +48,8 @@ async def to_out(session: AsyncSession, listing: Listing) -> ListingOut:
     return ListingOut(
         id=listing.id,
         property_id=listing.property_id,
+        provider_id=listing.provider_id,
+        authority_status=listing.authority_status,
         title=listing.title,
         description=listing.description,
         transaction_type=listing.transaction_type,
@@ -64,42 +68,60 @@ async def to_out(session: AsyncSession, listing: Listing) -> ListingOut:
     )
 
 
-def _apply(listing: Listing, action: Action) -> None:
+def apply(listing: Listing, action: Action) -> None:
     listing.status = transition(listing.status, action, listing.transaction_type)
 
 
 def _expire_if_due(listing: Listing) -> None:
     if is_expired(listing, datetime.now(UTC)):
-        _apply(listing, Action.EXPIRE)
+        apply(listing, Action.EXPIRE)
 
 
-async def _owned(
+async def lock(session: AsyncSession, listing_id: uuid.UUID) -> Listing:
+    """Lock for writing and apply any lapsed expiry.
+
+    Every writer locks the property first, then listings, so they cannot deadlock.
+    """
+    await session.execute(
+        select(Property.id)
+        .where(
+            Property.id
+            == select(Listing.property_id).where(Listing.id == listing_id).scalar_subquery()
+        )
+        .with_for_update()
+    )
+    listing = await session.get(
+        Listing, listing_id, with_for_update={"of": Listing}, populate_existing=True
+    )
+    if listing is None:
+        raise NotFound
+    _expire_if_due(listing)
+    return listing
+
+
+async def get_owned(
     session: AsyncSession,
     user: User,
     listing_id: uuid.UUID,
     *,
-    lock: bool = False,
+    lock_row: bool = False,
     admin_read: bool = False,
 ) -> Listing:
-    if lock:
-        # Every writer locks the property first, then listings, so they cannot deadlock.
-        await session.execute(
-            select(Property.id)
-            .where(
-                Property.id
-                == select(Listing.property_id).where(Listing.id == listing_id).scalar_subquery()
-            )
-            .with_for_update()
-        )
-    listing = await session.get(
-        Listing, listing_id, with_for_update={"of": Listing} if lock else None
-    )
+    # Ownership is checked before anything is locked.
+    listing = await session.get(Listing, listing_id)
     if listing is None:
         raise NotFound
     require_owner(user, listing.provider.user_id, admin_allowed=admin_read)
-    if lock:
-        _expire_if_due(listing)
-    return listing
+    return await lock(session, listing_id) if lock_row else listing
+
+
+async def refuse_if_suspended(session: AsyncSession, property_id: uuid.UUID) -> None:
+    """Stops a suspension being sidestepped with another listing. Caller holds the lock."""
+    suspended = select(Listing.id).where(
+        Listing.property_id == property_id, Listing.status == Status.SUSPENDED
+    )
+    if await session.scalar(suspended.limit(1)) is not None:
+        raise Conflict("This property has a suspended listing")
 
 
 async def create(session: AsyncSession, user: User, data: ListingCreate) -> Listing:
@@ -126,7 +148,7 @@ async def _expire_lapsed(session: AsyncSession, property_id: uuid.UUID) -> None:
 
 
 async def get_visible(session: AsyncSession, user: User, listing_id: uuid.UUID) -> Listing:
-    return await _owned(session, user, listing_id, admin_read=True)
+    return await get_owned(session, user, listing_id, admin_read=True)
 
 
 async def list_own(
@@ -153,7 +175,7 @@ async def list_own(
 async def update(
     session: AsyncSession, user: User, listing_id: uuid.UUID, patch: ListingPatch
 ) -> Listing:
-    listing = await _owned(session, user, listing_id, lock=True)
+    listing = await get_owned(session, user, listing_id, lock_row=True)
     if listing.status in (*CLOSED, Status.SUSPENDED):
         raise Conflict(f"A {listing.status} listing cannot be edited")
     current = {name: getattr(listing, name) for name in ListingData.model_fields}
@@ -162,6 +184,8 @@ async def update(
     if changes:
         for name, value in changes.items():
             setattr(listing, name, value)
+        if "transaction_type" in changes:  # a mandate to let is not a mandate to sell
+            reset_authority(listing)
         mark_content_changed(listing)
     await _commit(session)
     return listing
@@ -169,9 +193,27 @@ async def update(
 
 def mark_content_changed(listing: Listing) -> None:
     """Anything already reviewed must be reviewed again."""
-    _apply(listing, Action.REVISE)
+    apply(listing, Action.REVISE)
     listing.version += 1
     listing.rejection_reason = None
+
+
+def reset_authority(listing: Listing) -> None:
+    listing.authority_status = advance(listing.authority_status, Step.RESET)
+
+
+async def list_all(
+    session: AsyncSession, status: Status, limit: int, offset: int
+) -> Sequence[Listing]:
+    """Administrator queues, oldest first."""
+    statement = (
+        select(Listing)
+        .where(Listing.status == status)
+        .order_by(Listing.updated_at, Listing.id)
+        .limit(limit)
+        .offset(offset)
+    )
+    return (await session.scalars(statement)).unique().all()
 
 
 async def _commit(session: AsyncSession) -> None:
@@ -185,20 +227,21 @@ async def _commit(session: AsyncSession) -> None:
 
 
 async def submit(session: AsyncSession, user: User, listing_id: uuid.UUID) -> Listing:
-    listing = await _owned(session, user, listing_id, lock=True)
+    listing = await get_owned(session, user, listing_id, lock_row=True)
     if listing.provider.identity_status != VerificationStatus.VERIFIED:
         raise Forbidden("Your identity must be verified before a listing can be submitted")
     if listing.property.deleted_at is not None:
         raise Conflict("The property has been removed")
     await _expire_lapsed(session, listing.property_id)
-    _apply(listing, Action.SUBMIT)
+    await refuse_if_suspended(session, listing.property_id)
+    apply(listing, Action.SUBMIT)
     await _commit(session)
     return listing
 
 
 async def withdraw(session: AsyncSession, user: User, listing_id: uuid.UUID) -> Listing:
-    listing = await _owned(session, user, listing_id, lock=True)
-    _apply(listing, Action.WITHDRAW)
+    listing = await get_owned(session, user, listing_id, lock_row=True)
+    apply(listing, Action.WITHDRAW)
     listing.paused_at = None
     await session.commit()
     return listing
@@ -207,7 +250,7 @@ async def withdraw(session: AsyncSession, user: User, listing_id: uuid.UUID) -> 
 async def set_paused(
     session: AsyncSession, user: User, listing_id: uuid.UUID, paused: bool
 ) -> Listing:
-    listing = await _owned(session, user, listing_id, lock=True)
+    listing = await get_owned(session, user, listing_id, lock_row=True)
     if listing.status != Status.APPROVED:
         raise Conflict("Only an approved listing can be paused or resumed")
     if paused == (listing.paused_at is not None):
@@ -219,17 +262,27 @@ async def set_paused(
 
 async def close(session: AsyncSession, user: User, listing_id: uuid.UUID) -> Listing:
     """Mark as rented, sold or leased, according to the transaction type."""
-    listing = await _owned(session, user, listing_id, lock=True)
-    _apply(listing, Action.CLOSE)
+    listing = await get_owned(session, user, listing_id, lock_row=True)
+    apply(listing, Action.CLOSE)
     listing.paused_at = None
     await session.commit()
     return listing
 
 
 async def delete(session: AsyncSession, user: User, listing_id: uuid.UUID) -> None:
-    listing = await _owned(session, user, listing_id, lock=True)
+    listing = await get_owned(session, user, listing_id, lock_row=True)
     if listing.status != Status.DRAFT or listing.published_at is not None:
         raise Conflict("Only a draft that was never published can be deleted")
+    # Unreviewed evidence goes with the draft; reviewed documents stay, detached, as a record.
+    unreviewed = await session.scalars(
+        select(AgentDocument).where(
+            AgentDocument.listing_id == listing.id,
+            AgentDocument.status == "submitted",
+            AgentDocument.deleted_at.is_(None),
+        )
+    )
+    for document in unreviewed:
+        document.deleted_at = datetime.now(UTC)
     await session.delete(listing)
     await session.commit()
 

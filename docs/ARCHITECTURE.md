@@ -3,6 +3,13 @@
 Status: health checks, identity, authentication, ownership, properties, listings and photographs
 exist. Everything else is the design.
 
+## Verification and moderation (implemented)
+- Verification is a second small state machine (`agents/verification.py`).
+- An administrator's decision names what was reviewed (document ids, listing version), so content
+  swapped after review is refused. Decisions lock the row and commit with their audit record.
+- Documents are never presigned: the API checks access on each download, serves them as attachments
+  and audits administrator views.
+
 ## Listings and media (implemented)
 - The listing state machine is data (`listings/state.py`); every status change goes through it.
 - One function, `is_public`, defines public visibility. The public view omits the street address and

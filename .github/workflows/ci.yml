@@ -45,7 +45,7 @@ jobs:
       - run: >-
           docker run -d --name storage -p 8333:8333
           -e AWS_ACCESS_KEY_ID=ci -e AWS_SECRET_ACCESS_KEY=ci-only-password
-          chrislusf/seaweedfs:4.59 server -s3 -master.telemetry=false -master.volumeSizeLimitMB=64
+          chrislusf/seaweedfs:4.59 server -s3 -master.telemetry=false -master.volumeSizeLimitMB=64 -volume.max=500
       - run: timeout 60 sh -c 'until curl -fs http://127.0.0.1:8333/healthz; do sleep 2; done'
       - name: Install backend
         working-directory: backend

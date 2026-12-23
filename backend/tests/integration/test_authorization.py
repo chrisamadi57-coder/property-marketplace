@@ -24,7 +24,8 @@ async def test_every_non_public_route_requires_authentication(api: Api) -> None:
         for method in operations:
             if not path.startswith("/api/") or (method, path) in PUBLIC:
                 continue
-            url = path.replace("{", "").replace("}", "")
+            url = path.replace("{kind}", "identity").replace("{decision}", "verify")
+            url = url.replace("{", "").replace("}", "")
             for name in (
                 "agent_id",
                 "user_id",
@@ -32,6 +33,9 @@ async def test_every_non_public_route_requires_authentication(api: Api) -> None:
                 "property_id",
                 "listing_id",
                 "image_id",
+                "document_id",
+                "report_id",
+                "subject_id",
             ):
                 url = url.replace(name, str(uuid.uuid4()))
             response = await client.request(method, url, json={})

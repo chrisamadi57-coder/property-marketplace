@@ -50,7 +50,7 @@ pass "PostgreSQL 18"
 [[ "$(query 'SELECT postgis_version()')" == 3* ]] || fail "expected PostGIS 3"
 pass "PostGIS 3"
 
-[ "$(query 'SELECT version_num FROM alembic_version')" = "0002" ] || fail "migrations not applied"
+[ "$(query 'SELECT version_num FROM alembic_version')" = "0003" ] || fail "migrations not applied"
 pass "database migrated"
 
 api="http://127.0.0.1:$API_PORT/api/v1/auth"
@@ -66,42 +66,72 @@ new="$account,\"display_name\":\"Verify\",\"role\":\"agent\"}"
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$api/me")" = 401 ] || fail "anonymous access"
 pass "registration and authentication"
 
-# --- media: property -> photograph -> listing -> public view ---
+# --- property -> photograph -> listing -> verification -> moderation -> public view ---
 base="http://127.0.0.1:$API_PORT/api/v1"
-sql() { compose exec -T postgres sh -c 'psql -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<<"$1"; }
 json_field() { sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p"; }
 tmp=$(mktemp -d)
-curl -fsS -D "$tmp/headers" -H 'Content-Type: application/json' -d "$account}" "$api/login" >"$tmp/login" ||
-  fail "login for media check"
-# The session cookie is Secure, so it is passed by hand over this local http connection.
-cookie=$(sed -n 's/^[Ss]et-[Cc]ookie: \([^;]*\).*/\1/p' "$tmp/headers" | head -n1)
-csrf=$(json_field csrf_token <"$tmp/login")
-send() { curl -sS -H "Cookie: $cookie" -H "X-CSRF-Token: $csrf" "$@"; }
-post() { send -H 'Content-Type: application/json' -d "$2" "$base/$1"; }
 
-property=$(post properties '{"category":"apartment","location":{"state":"Lagos","lga":"Ikeja","city":"Ikeja"}}' |
+# The session cookie is Secure, so it is passed by hand over this local http connection.
+sign_in() { # email password name
+  curl -fsS -D "$tmp/$3.headers" -H 'Content-Type: application/json' \
+    -d "{\"email\":\"$1\",\"password\":\"$2\"}" "$api/login" >"$tmp/$3.body" || fail "$3 login"
+  {
+    printf 'Cookie: %s\n' "$(sed -n 's/^[Ss]et-[Cc]ookie: \([^;]*\).*/\1/p' "$tmp/$3.headers" | head -n1)"
+    printf 'X-CSRF-Token: %s\n' "$(json_field csrf_token <"$tmp/$3.body")"
+  } >"$tmp/$3.auth"
+}
+as() { local who=$1; shift; curl -sS -H "@$tmp/$who.auth" "$@"; }
+post() { as "$1" -H 'Content-Type: application/json' -d "$3" "$base/$2"; }
+status_code() { as "$1" -H 'Content-Type: application/json' -o /dev/null -w '%{http_code}' -d "$3" "$base/$2"; }
+
+sign_in verify@example.com "$secret" provider
+admin_secret=$(openssl rand -hex 16)
+compose exec -T -e ADMIN_PASSWORD="$admin_secret" api \
+  python -m app.cli create-admin verify-admin@example.com Verify >/dev/null || fail "create admin"
+sign_in verify-admin@example.com "$admin_secret" admin
+
+property=$(post provider properties '{"category":"apartment","location":{"state":"Lagos","lga":"Ikeja","city":"Ikeja"}}' |
   json_field id)
 [ -n "$property" ] || fail "property creation"
 base64 -d >"$tmp/photo.png" <<<'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
-url=$(send -F "file=@$tmp/photo.png" "$base/properties/$property/images" | json_field url)
+url=$(as provider -F "file=@$tmp/photo.png" "$base/properties/$property/images" | json_field url)
 [ -n "$url" ] || fail "photograph upload"
-[ "$(curl -s -o "$tmp/served" -w '%{http_code}' "$url")" = 200 ] || fail "signed photograph link"
+[ "$(curl -s -o /dev/null -w '%{http_code}' "$url")" = 200 ] || fail "signed photograph link"
 [ "$(curl -s -o /dev/null -w '%{http_code}' "${url%%\?*}")" = 403 ] || fail "bucket is not private"
 pass "photograph stored privately and served by signed link"
 
-listing=$(post listings "{\"property_id\":\"$property\",\"title\":\"Verification flat\",\"description\":\"Created by the Docker verification script.\",\"transaction_type\":\"rent\",\"price\":\"100\",\"payment_frequency\":\"annual\"}" |
+listing=$(post provider listings "{\"property_id\":\"$property\",\"title\":\"Verification flat\",\"description\":\"Created by the Docker verification script.\",\"transaction_type\":\"rent\",\"price\":\"100\",\"payment_frequency\":\"annual\"}" |
   json_field id)
 [ -n "$listing" ] || fail "listing creation"
-submit() { send -o /dev/null -w '%{http_code}' -X POST "$base/listings/$listing/submit"; }
 public() { curl -s -o /dev/null -w '%{http_code}' "$base/public/listings/$listing"; }
-[ "$(submit)" = 403 ] || fail "unverified provider could submit"
-sql "UPDATE agents SET identity_status = 'verified'" || fail "test verification"
-[ "$(submit)" = 200 ] || fail "listing submission"
+[ "$(status_code provider "listings/$listing/submit" '{}')" = 403 ] || fail "unverified provider could submit"
+
+printf '%%PDF-1.7\nverification test\n%%%%EOF\n' >"$tmp/id.pdf"
+document=$(as provider -F "file=@$tmp/id.pdf" "$base/verification/documents?kind=identity" | json_field id)
+[ -n "$document" ] || fail "document upload"
+[ "$(curl -s -o /dev/null -w '%{http_code}' "$base/verification/documents/$document/content")" = 401 ] ||
+  fail "document readable without signing in"
+[ "$(as admin "$base/verification/documents/$document/content")" = "$(cat "$tmp/id.pdf")" ] ||
+  fail "administrator cannot read the document"
+pass "identity document stored and readable only when authorised"
+
+agent=$(as provider "$base/agents/me" | json_field id)
+[ "$(status_code provider verification/identity/submit '{}')" = 200 ] || fail "verification request"
+[ "$(status_code provider "admin/verifications/identity/$agent/verify" "{\"document_ids\":[\"$document\"]}")" = 403 ] ||
+  fail "provider could verify themselves"
+[ "$(status_code admin "admin/verifications/identity/$agent/verify" "{\"document_ids\":[\"$document\"]}")" = 200 ] ||
+  fail "identity verification"
+[ "$(status_code provider "listings/$listing/submit" '{}')" = 200 ] || fail "listing submission"
 [ "$(public)" = 404 ] || fail "unapproved listing is public"
-# Stands in for moderation, which arrives in Section 4.
-sql "UPDATE listings SET status = 'approved'" || fail "test approval"
+[ "$(status_code admin "admin/listings/$listing/approve" '{"version":1}')" = 200 ] || fail "approval"
 [ "$(public)" = 200 ] || fail "approved listing is not public"
 pass "only an approved listing from a verified provider is public"
+
+[ "$(status_code admin "admin/listings/$listing/suspend" '{"reason":"verification test"}')" = 200 ] ||
+  fail "suspension"
+[ "$(public)" = 404 ] || fail "suspended listing is public"
+as admin "$base/admin/audit-logs" | grep -q '"listing.suspend"' || fail "decision not audited"
+pass "moderation decisions take effect and are audited"
 rm -rf "$tmp"
 
 for service in api web; do

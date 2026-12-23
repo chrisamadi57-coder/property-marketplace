@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ServiceUnavailable
 from app.modules.media.models import PropertyImage
-from app.modules.media.processing import ProcessedImage, process_image
+from app.modules.media.processing import ProcessedImage, process_image, reencode
 from app.modules.media.schemas import ImageOut
 from app.modules.media.storage import ObjectStorage
 
@@ -29,6 +29,11 @@ def require_storage(storage: ObjectStorage | None) -> ObjectStorage:
 async def process_upload(data: bytes, filename: str, max_pixels: int) -> ProcessedImage:
     async with _PROCESSING:
         return await asyncio.to_thread(process_image, data, filename, max_pixels)
+
+
+async def reencode_upload(data: bytes, filename: str, max_pixels: int, edge: int) -> bytes:
+    async with _PROCESSING:
+        return await asyncio.to_thread(reencode, data, filename, max_pixels, edge)
 
 
 async def visible_images(session: AsyncSession, property_id: uuid.UUID) -> Sequence[PropertyImage]:

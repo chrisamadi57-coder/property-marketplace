@@ -15,7 +15,13 @@ from app.modules.media.storage import ObjectStorage
 from app.modules.properties import service as properties
 from app.modules.users.models import User
 from tests.conftest import closed_port, make_settings
-from tests.integration.conftest import Api, bucket_keys, running_api, s3_client
+from tests.integration.conftest import (
+    Api,
+    bucket_keys,
+    documents_bucket,
+    running_api,
+    s3_client,
+)
 from tests.integration.listing_helpers import (
     approve,
     new_listing,
@@ -223,7 +229,8 @@ async def test_init_storage_and_abandoned_uploads(
             )
             await db.commit()
         assert await counts() == ""
-        s3_client(fresh).delete_bucket(Bucket=fresh["storage_bucket"])
+        for bucket in (fresh["storage_bucket"], documents_bucket(fresh)):
+            s3_client(fresh).delete_bucket(Bucket=bucket)
 
 
 async def test_unreachable_or_refusing_storage_is_reported(
