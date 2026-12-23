@@ -2,9 +2,9 @@
 
 A WhatsApp-first marketplace for renting, buying and leasing property.
 
-**Status: Section 1 (foundation) is complete.** See [the report](docs/reports/SECTION-01.md).
-Section 2 has not started.
-No listings, search, authentication or WhatsApp features exist yet.
+**Status: Section 1 is complete. Section 2 (database and authentication) is built and its tests
+pass, but it is BLOCKED until the changed Docker stack is verified again.** See
+[the report](docs/reports/SECTION-02.md). Listings, search and WhatsApp do not exist yet.
 
 ## Run with Docker
 
@@ -15,7 +15,13 @@ docker compose up --build --wait
 
 Web: http://localhost:3000 · API docs: http://localhost:8000/docs (not served in production).
 
-Verify the Section 1 Docker gate (throwaway project; needs Docker Compose v2, curl, openssl):
+Migrations run automatically (the one-shot `migrate` service). Create the first administrator:
+
+```bash
+docker compose exec api python -m app.cli create-admin you@example.com "Your Name"
+```
+
+Verify the Docker stack (throwaway project; needs Docker Compose v2, curl, openssl):
 
 ```bash
 ./scripts/verify-docker.sh
@@ -33,6 +39,7 @@ set -a; . ./.env; set +a
 cd backend
 python -m venv .venv && . .venv/bin/activate
 pip install --require-hashes -r requirements.txt -r requirements-dev.txt
+alembic upgrade head
 uvicorn app.main:create_app --factory --port 8000
 
 # second terminal (from the repo root)
@@ -54,22 +61,36 @@ npm run test:e2e          # the API must be running; uses ports 3100 and 3101
 
 Integration tests need real PostgreSQL and Redis (`TEST_DATABASE_URL`, `TEST_REDIS_URL`).
 They fail, not skip, when those are missing, and refuse a database whose name does not end
-in `_test`.
+in `_test`. The database user needs `CREATEDB`: each test clones its own temporary database.
 
 ## API
 
-| Method | Path | Meaning | Codes |
+Interactive docs: `/docs` (off in production). State-changing calls made with a session cookie
+need the `X-CSRF-Token` header returned by login and `/me`.
+
+| Method | Path | Who | Notes |
 |---|---|---|---|
-| GET | `/health/live` | API process is running; checks no dependencies | 200 |
-| GET | `/health/ready` | PostgreSQL and Redis answer within the timeout | 200, 503 |
-| GET | `:3000/api/health` | Web server is running | 200 |
+| GET | `/health/live`, `/health/ready` | anyone | ready returns 503 if PostgreSQL or Redis is down |
+| POST | `/api/v1/auth/register` | anyone | email, password (12-128), display_name, role seeker/owner/agent |
+| POST | `/api/v1/auth/login` | anyone | sets the session cookie; returns `csrf_token` |
+| GET | `/api/v1/auth/me` | signed in | |
+| POST | `/api/v1/auth/logout` | signed in | |
+| GET, DELETE | `/api/v1/auth/sessions[/{id}]` | signed in | own sessions only |
+| GET | `/api/v1/agents/me` | owner, agent | |
+| GET | `/api/v1/agents/{id}` | that provider, admin | others get 404 |
+| PATCH | `/api/v1/agents/{id}` | that provider | `business_name` only |
+| GET | `/api/v1/admin/users` | admin | `limit` 1-100, `offset` |
+| POST | `/api/v1/admin/users/{id}/suspend`, `/reactivate` | admin | needs `reason`; audited |
+
+Operator commands: `python -m app.cli create-admin|set-status`.
 
 ## Layout
 
 ```
 backend/app/core      config, database, Redis
 backend/app/health    liveness and readiness
-backend/app/modules   one package per business module (empty until its section)
+backend/app/modules   one package per business module (later ones empty until their section)
+backend/migrations    Alembic revisions
 backend/tests         unit, integration (real services), smoke (real server process)
 frontend/src          Next.js app; e2e/ holds Playwright tests
 scripts               dev-services.sh, verify-docker.sh

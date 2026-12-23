@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Section 1 Docker gate. Uses a throwaway compose project, random passwords and
+# Docker verification. Uses a throwaway compose project, random passwords and
 # non-default ports, so it never touches your development containers or volumes.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -46,6 +46,22 @@ query() { compose exec -T postgres sh -c "psql -tA -U \"\$POSTGRES_USER\" -d \"\
 pass "PostgreSQL 18"
 [[ "$(query 'SELECT postgis_version()')" == 3* ]] || fail "expected PostGIS 3"
 pass "PostGIS 3"
+
+[ "$(query 'SELECT version_num FROM alembic_version')" = "0001" ] || fail "migrations not applied"
+pass "database migrated"
+
+api="http://127.0.0.1:$API_PORT/api/v1/auth"
+status_of() { curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d "$2" "$api/$1"; }
+secret=$(openssl rand -hex 16)
+account="{\"email\":\"verify@example.com\",\"password\":\"$secret\""
+new="$account,\"display_name\":\"Verify\",\"role\":\"agent\"}"
+[ "$(status_of register "$new")" = 201 ] || fail "registration"
+[ "$(status_of register "$new")" = 409 ] || fail "duplicate registration accepted"
+[ "$(status_of login "$account}")" = 200 ] || fail "login"
+[ "$(status_of login '{"email":"verify@example.com","password":"wrong-password-x"}')" = 401 ] ||
+  fail "wrong password accepted"
+[ "$(curl -s -o /dev/null -w '%{http_code}' "$api/me")" = 401 ] || fail "anonymous access"
+pass "registration and authentication"
 
 for service in api web; do
   uid=$(compose exec -T "$service" id -u) || fail "cannot inspect $service"

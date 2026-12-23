@@ -9,8 +9,12 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.core.config import Settings, get_settings
 from app.core.database import create_engine
+from app.core.http import register_exception_handlers
 from app.core.redis import create_redis
 from app.health.router import router as health_router
+from app.modules.administration.router import router as administration_router
+from app.modules.agents.router import router as agents_router
+from app.modules.authentication.router import router as authentication_router
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -43,5 +47,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url=None if production else "/openapi.json",
     )
     app.state.settings = settings
+    register_exception_handlers(app)
     app.include_router(health_router)
+    app.include_router(authentication_router)
+    app.include_router(agents_router)
+    app.include_router(administration_router)
     return app

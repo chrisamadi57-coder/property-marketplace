@@ -22,6 +22,15 @@ class Settings(BaseSettings):
     redis_url: SecretStr
     health_check_timeout_seconds: float = Field(default=2.0, gt=0, le=30)
 
+    session_lifetime_hours: int = Field(default=12, ge=1, le=720)
+    session_idle_minutes: int = Field(default=60, ge=5, le=1440)
+    login_rate_limit_per_account: int = Field(default=10, ge=1)
+    login_rate_limit_per_ip: int = Field(default=50, ge=1)
+    login_rate_window_seconds: int = Field(default=900, ge=1)
+    register_rate_limit_per_ip: int = Field(default=10, ge=1)
+    register_rate_window_seconds: int = Field(default=3600, ge=1)
+    redis_key_prefix: str = "pm"
+
     # Declared now so deployments can provide them; unused until Sections 3 and 6.
     whatsapp_access_token: SecretStr | None = None
     whatsapp_phone_number_id: str | None = None

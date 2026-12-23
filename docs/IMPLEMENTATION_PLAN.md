@@ -10,7 +10,7 @@ record, Redis for cache/queue/rate limits, Celery workers from Section 8. Sectio
 the order of the brief; each ends with tests, a report and approval. See `ROADMAP.md`.
 
 ## Conflicts and gaps in the brief, with the proposed resolution
-These are proposals. Please confirm or change them before Section 2 writes the schema.
+The owner approved Section 2 on 2026-12-23 without changes, so these proposals are adopted.
 
 | # | Issue | Proposed resolution |
 |---|---|---|

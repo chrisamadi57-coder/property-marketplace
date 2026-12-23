@@ -17,6 +17,11 @@ Exact versions live in `backend/requirements*.txt` (hash-locked) and
 
 `shadcn/ui` brings `@base-ui/react`, `class-variance-authority`, `cn` and (build-time)
 `shadcn`, `tw-animate-css`. Tooling added: ruff, mypy, pytest-cov, pip-audit (CI only).
-Deferred until used: Alembic (S2), Pillow and S3 client (S3), Celery (S8), Sentry (S10).
+Added in Section 2: Alembic 1.20.1 (migrations), argon2-cffi 25.1.0 (Argon2id password
+hashing), email-validator 2.4.0 (required by Pydantic `EmailStr`).
+
+Section 2 creates only the identity tables; each later table is added by its section's migration.
+
+Deferred until used: Pillow and S3 client (S3), Celery (S8), Sentry (S10).
 
 Image tags are pinned but not digest-pinned (Section 10).

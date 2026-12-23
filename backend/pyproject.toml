@@ -13,6 +13,7 @@ markers = ["integration: needs real PostgreSQL and Redis"]
 
 [tool.coverage.run]
 source = ["app"]
+concurrency = ["thread", "greenlet"]
 branch = true
 
 [tool.ruff]
@@ -23,7 +24,7 @@ target-version = "py312"
 select = ["E", "F", "I", "UP", "B", "ASYNC", "S", "SIM"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "S105", "S106", "S603", "S310", "ASYNC220", "ASYNC210"]
+"tests/**" = ["S101", "S608", "S105", "S106", "S603", "S310", "ASYNC220", "ASYNC210"]
 
 [tool.mypy]
 strict = true

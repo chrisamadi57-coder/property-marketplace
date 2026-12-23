@@ -1,6 +1,8 @@
 # Database design
 
-Design only. **No tables exist yet**; Alembic and models arrive in Section 2.
+**Implemented (migration `0001`): `users`, `agents`, `user_sessions`, `audit_logs`, and the
+PostGIS extension.** Every other table below is still design only and arrives with its section.
+Schema changes are made only through Alembic (`backend/migrations`).
 
 Conventions: UUID primary keys (`uuidv7()`, native in PostgreSQL 18); `created_at`/`updated_at`
 as `timestamptz` in UTC; money as `numeric(14,2)` + `currency char(3)`; status columns as text
@@ -21,7 +23,7 @@ listing_matches *─0..1 notification_deliveries
 | Table | Main columns | Constraints and indexes |
 |---|---|---|
 | users | whatsapp_user_id?, phone_e164?, email?, password_hash?, display_name, role, status | unique on each identifier where not null; CHECK at least one identifier; role in seeker/owner/agent/admin |
-| agents | user_id, provider_type, business_name?, identity_status, business_status, verified_at, verified_by | unique user_id; statuses unverified/pending/verified/rejected/suspended; index identity_status |
+| agents | user_id, business_name?, identity_status, business_status (verified_at/by: Section 4) | unique user_id; statuses unverified/pending/verified/rejected/suspended; index identity_status |
 | agent_documents | agent_id, kind, storage_key, mime, size, sha256, status, reviewed_by, reviewed_at | unique storage_key; private bucket only; index (agent_id, status) |
 | locations | state, lga, city, neighbourhood? | unique on normalised (state, lga, city, neighbourhood) NULLS NOT DISTINCT |
 | properties | created_by, location_id, category, street_address?, geo geography(Point,4326), bedrooms?, bathrooms?, toilets?, parking_spaces?, furnishing?, condition?, amenities text[] | GiST(geo); GIN(amenities); index (location_id, category); non-negative CHECKs; bedrooms null for land |
@@ -34,7 +36,7 @@ listing_matches *─0..1 notification_deliveries
 | notification_deliveries | user_id, kind, dedupe_key, channel, template_name?, status, attempts, next_attempt_at, wa_message_id?, error_code?, sent_at?, delivered_at?, read_at? | **unique dedupe_key** (instant: user+listing, so overlapping searches alert once); unique wa_message_id; index (status, next_attempt_at) |
 | webhook_events | provider, event_key, payload jsonb, received_at, processed_at?, attempts, status | unique (provider, event_key); partial index on unprocessed |
 | reports | listing_id, reporter_id, reason, details, status, resolved_by?, resolved_at? | one open report per (listing_id, reporter_id); index status |
-| audit_logs | actor_id?, action, entity_type, entity_id, before jsonb, after jsonb, reason?, request_id | append-only (trigger blocks UPDATE/DELETE); index (entity_type, entity_id, created_at) |
+| audit_logs | actor_id?, action, entity_type, entity_id, before jsonb, after jsonb, reason? (actor null = command line) | append-only (trigger blocks UPDATE/DELETE); index (entity_type, entity_id, created_at) |
 
 ## Proposed additional tables
 `user_sessions` (hashed token, expiry, revoked_at), `saved_listings` (unique user+listing),

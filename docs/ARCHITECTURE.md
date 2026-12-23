@@ -1,6 +1,17 @@
 # Architecture
 
-Status: only the health checks, configuration and connections exist. The rest is the design.
+Status: health checks, identity tables, migrations, web authentication, roles and ownership
+exist. Everything else is the design.
+
+## Authentication (implemented)
+- Email + password (Argon2id) for the web; WhatsApp users are identified by BSUID/phone. Web
+  input can never set a phone number or BSUID. Linking the two needs a code sent over WhatsApp
+  (Section 6).
+- Server-side sessions: random token in an HttpOnly, SameSite=Lax cookie (`__Host-`, Secure outside
+  development); only its SHA-256 is stored. Absolute and idle expiry; revocable.
+- CSRF token derived from the session token, required on state-changing requests; JSON-only bodies.
+- Roles are enforced by dependencies, ownership by `require_owner` in services (404, not 403).
+- Rate limits in Redis; authentication refuses requests if Redis is down.
 
 ```
 WhatsApp user -> Meta Cloud API -> POST /webhooks/whatsapp (FastAPI)
@@ -35,8 +46,7 @@ Secrets only from environment (`SecretStr`, never logged); readiness errors logg
 class only; API docs off in production; containers run as non-root; database and Redis ports are
 bound to localhost and require passwords. TLS termination and network policy: Section 10.
 
-Planned: Argon2id passwords, server-side sessions in HttpOnly/Secure/SameSite cookies with CSRF
-protection, service-layer ownership checks, HMAC verification of webhooks over the raw body,
+Planned: HMAC verification of webhooks over the raw body,
 private bucket with short-lived presigned URLs for identity documents, image re-encoding with
 metadata (GPS) stripped, and a retention policy for identity documents (Nigeria Data Protection
 Act 2023 applies; have it reviewed by someone qualified).
