@@ -1,9 +1,9 @@
 # SECTION: 3, Property and listing management
 
-Date: 2026-12-23. **COMPLETION STATUS: BLOCKED**
+Date: 2026-12-23. **COMPLETION STATUS: PASS**
 
-All Section 3 tests pass. This section changes the Docker stack (new object store, bucket setup,
-migration `0002`), and that stack has not run on real Docker.
+All Section 3 tests pass. The changed Docker stack (object store, bucket setup, migration `0002`)
+was verified on real Docker by the project owner, whose output ended with `Docker gate passed.`
 
 ## Gate
 | Check | Result |
@@ -15,7 +15,7 @@ migration `0002`), and that stack has not run on real Docker.
 | Upload validation, private storage, signed links, clean-up (real S3-compatible server) | PASS |
 | Concurrency: one open listing per property; photograph limit | PASS |
 | Migrations (up, down, no drift) | PASS |
-| Docker stack | **NOT RUN** |
+| Docker stack (run by the project owner under WSL) | PASS |
 
 ## IMPLEMENTATION
 **Features:** properties with shared Nigerian locations and a database-derived map point; listings
@@ -53,12 +53,11 @@ machine also refuses) and the signature check (Pillow is also restricted to the 
 **Docker:** the backend image builds under Podman and `init-storage` runs from it against the store.
 The store image's healthcheck works and it refuses anonymous access. Compose validates the file.
 The new media checks in `verify-docker.sh` pass against natively running services.
-The full Compose stack has **not** been run.
+The full Compose stack was run by the project owner: all services healthy; migration, login,
+private photograph storage, publication rules, non-root containers and recovery from Redis and
+PostgreSQL outages all passed.
 
-### To clear the block
-`bash scripts/verify-docker.sh` → expect `Docker gate passed.` and exit code 0.
-For your own stack, first add `STORAGE_SECRET_KEY=$(openssl rand -hex 24)` (the value, not the
-command) to `.env`.
+For your own stack, add a `STORAGE_SECRET_KEY` line to `.env` (value from `openssl rand -hex 24`).
 
 ## ISSUES
 | Problem found | Root cause | Fix |
@@ -100,4 +99,4 @@ verification fields cannot be set by clients.
 - Section 2 limitations (unverified emails, no password reset) still apply.
 
 ## NEXT ACTION
-Run the Docker verification. Section 4 starts only after it passes and you approve.
+Section 4 (verification and moderation) starts once you approve it.
