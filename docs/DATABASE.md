@@ -1,0 +1,53 @@
+# Database design
+
+Design only. **No tables exist yet**; Alembic and models arrive in Section 2.
+
+Conventions: UUID primary keys (`uuidv7()`, native in PostgreSQL 18); `created_at`/`updated_at`
+as `timestamptz` in UTC; money as `numeric(14,2)` + `currency char(3)`; status columns as text
+with `CHECK` constraints (easier to evolve than native enums). The PostGIS extension is created
+by the first migration.
+
+```
+users 1─0..1 agents 1─* agent_documents
+users 1─* properties 1─* listings *─1 agents
+locations 1─* properties;  properties 1─* property_images;  listings *─* property_images
+users 1─* conversations 1─* conversation_messages
+users 1─* saved_searches 1─* listing_matches *─1 listings
+listing_matches *─0..1 notification_deliveries
+```
+
+## Required tables
+
+| Table | Main columns | Constraints and indexes |
+|---|---|---|
+| users | whatsapp_user_id?, phone_e164?, email?, password_hash?, display_name, role, status | unique on each identifier where not null; CHECK at least one identifier; role in seeker/owner/agent/admin |
+| agents | user_id, provider_type, business_name?, identity_status, business_status, verified_at, verified_by | unique user_id; statuses unverified/pending/verified/rejected/suspended; index identity_status |
+| agent_documents | agent_id, kind, storage_key, mime, size, sha256, status, reviewed_by, reviewed_at | unique storage_key; private bucket only; index (agent_id, status) |
+| locations | state, lga, city, neighbourhood? | unique on normalised (state, lga, city, neighbourhood) NULLS NOT DISTINCT |
+| properties | created_by, location_id, category, street_address?, geo geography(Point,4326), bedrooms?, bathrooms?, toilets?, parking_spaces?, furnishing?, condition?, amenities text[] | GiST(geo); GIN(amenities); index (location_id, category); non-negative CHECKs; bedrooms null for land |
+| listings | property_id, provider_id, title, description, transaction_type, price, currency, payment_frequency, status, paused_at?, authority_status, published_at?, expires_at?, rejection_reason?, version | CHECK price > 0; one open listing per (property_id, transaction_type) via partial unique index; partial index for public search (transaction_type, currency, price) where approved and not paused |
+| property_images | property_id, storage_key, thumbnail_key?, mime, size, width, height, sha256, position, status | unique storage_key; unique (property_id, position) deferrable; soft delete, object removed by job |
+| conversations | user_id, state, context jsonb, last_inbound_at, version | unique user_id; `version` for optimistic locking |
+| conversation_messages | conversation_id, direction, wa_message_id?, type, payload jsonb, status | unique wa_message_id; index (conversation_id, created_at) |
+| saved_searches | user_id, transaction_type, category?, location_id?, centre geography?, radius_m?, min/max_price?, currency, payment_frequency?, min_bedrooms?, min_bathrooms?, condition?, preferences jsonb, frequency, status | CHECK min <= max; centre and radius together; status active/paused/deleted; index (status, transaction_type); GiST(centre) |
+| listing_matches | saved_search_id, listing_id, matched_at | **unique (saved_search_id, listing_id)** |
+| notification_deliveries | user_id, kind, dedupe_key, channel, template_name?, status, attempts, next_attempt_at, wa_message_id?, error_code?, sent_at?, delivered_at?, read_at? | **unique dedupe_key** (instant: user+listing, so overlapping searches alert once); unique wa_message_id; index (status, next_attempt_at) |
+| webhook_events | provider, event_key, payload jsonb, received_at, processed_at?, attempts, status | unique (provider, event_key); partial index on unprocessed |
+| reports | listing_id, reporter_id, reason, details, status, resolved_by?, resolved_at? | one open report per (listing_id, reporter_id); index status |
+| audit_logs | actor_id?, action, entity_type, entity_id, before jsonb, after jsonb, reason?, request_id | append-only (trigger blocks UPDATE/DELETE); index (entity_type, entity_id, created_at) |
+
+## Proposed additional tables
+`user_sessions` (hashed token, expiry, revoked_at), `saved_listings` (unique user+listing),
+`enquiries` (seeker, listing, status), `notification_consents` (append-only opt-in/out history
+with source message), `outbox_events` (type, payload, dispatched_at), and
+`notification_delivery_matches` (which matches a digest or alert covered).
+
+## Verification is four separate facts
+Identity (`agents.identity_status`), business (`agents.business_status`), listing authority
+(`listings.authority_status`) and physical property inspection (not offered in the MVP; the UI
+must never imply it).
+
+## Deletion policy
+Users, providers and listings are deactivated, not deleted (`RESTRICT` on their references).
+Images, saved-listing rows and sessions cascade with their parent. Audit rows never cascade;
+`actor_id` is kept. Erasure requests anonymise the user row and delete identity documents.

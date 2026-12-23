@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  # Throwaway credentials for CI-only containers.
+  TEST_DATABASE_URL: postgresql+psycopg://ci:ci-only-password@127.0.0.1:5432/marketplace_test
+  TEST_REDIS_URL: redis://:ci-only-password@127.0.0.1:6379/15
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgis/postgis:18-3.6
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: marketplace_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U ci" --health-interval 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      # Service containers cannot take a command, so Redis (with auth) is started here.
+      - run: docker run -d --name redis -p 6379:6379 redis:8.12.2-trixie redis-server --requirepass ci-only-password
+      - name: Install backend
+        working-directory: backend
+        run: pip install --require-hashes -r requirements.txt -r requirements-dev.txt
+      - name: Lint, types, tests
+        working-directory: backend
+        run: |
+          ruff check .
+          ruff format --check .
+          mypy app tests
+          pytest --cov
+      - name: Frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm run build
+      - name: End-to-end
+        run: |
+          (cd backend && DATABASE_URL="$TEST_DATABASE_URL" REDIS_URL="$TEST_REDIS_URL" \
+            nohup uvicorn app.main:create_app --factory --port 8000 >/tmp/api.log 2>&1 &)
+          cd frontend
+          npx playwright install --with-deps chromium
+          npm run test:e2e
+      - name: Dependency audit
+        run: |
+          pip install pip-audit==2.10.1
+          pip-audit -r backend/requirements.txt --require-hashes --disable-pip
+          pip-audit -r backend/requirements-dev.txt --require-hashes --disable-pip
+          cd frontend && npm audit --audit-level=high
+
+  docker:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: ./scripts/verify-docker.sh
