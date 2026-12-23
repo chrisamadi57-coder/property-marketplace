@@ -2,8 +2,8 @@
 
 A WhatsApp-first marketplace for renting, buying and leasing property.
 
-**Status: Sections 1-4 are complete.** See [the Section 4 report](docs/reports/SECTION-04.md).
-Search, WhatsApp and the dashboards do not exist yet.
+**Status: Sections 1-4 are complete; Section 5 (search) is built and awaiting its Docker check.**
+See [the Section 4 report](docs/reports/SECTION-04.md). WhatsApp and the dashboards do not exist yet.
 
 ## Run with Docker
 
@@ -109,6 +109,7 @@ need the `X-CSRF-Token` header returned by login and `/me`.
 | PATCH, DELETE | `/api/v1/listings/{id}` | its provider | delete only a never-published draft |
 | POST | `/api/v1/listings/{id}/submit` | its provider | identity must be verified |
 | POST | `/api/v1/listings/{id}/withdraw`, `/pause`, `/resume`, `/close` | its provider | close = rented, sold or leased |
+| GET | `/api/v1/public/listings` | anyone | search; see below |
 | GET | `/api/v1/public/listings/{id}` | anyone | only if approved and available, else 404 |
 | POST | `/api/v1/verification/documents?kind=&listing_id=` | owner, agent | multipart `file`; PDF, JPEG, PNG |
 | GET | `/api/v1/verification/documents` | owner, agent | own documents |
@@ -129,6 +130,26 @@ need the `X-CSRF-Token` header returned by login and `/me`.
 
 Operator commands: `python -m app.cli create-admin|set-status|init-storage|purge-media`.
 Run `purge-media` now and then to remove files left behind by failed deletions or uploads (photographs and documents).
+
+## Search
+
+`GET /api/v1/public/listings` returns only live listings. All parameters are optional.
+
+| Parameter | Meaning |
+|---|---|
+| `transaction_type` | `rent`, `sale` or `lease` |
+| `category`, `amenity` | repeatable; any of the categories, all of the amenities |
+| `state`, `lga`, `city`, `neighbourhood` | exact name, any letter case |
+| `min_price`, `max_price` | need `transaction_type`; rent is compared per year; `currency` defaults to NGN |
+| `min_bedrooms`, `min_bathrooms`, `min_parking`, `furnishing`, `condition` | property details |
+| `authority_verified` | `true` for verified listing authority only |
+| `latitude`, `longitude`, `radius_km` | distance search; default 5 km, 0.5 to 50 |
+| `sort` | `newest` (default), `price_asc`, `price_desc`, `distance` |
+| `page`, `page_size` | 20 per page by default, at most 50; at most page 500 |
+
+Example: `/api/v1/public/listings?transaction_type=rent&city=Ikeja&max_price=3600000&min_bedrooms=2`
+
+Distances are measured to the rounded public position (about 100 m), never the exact one.
 
 ## Layout
 

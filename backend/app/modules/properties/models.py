@@ -3,6 +3,7 @@ from datetime import datetime
 
 from sqlalchemy import (
     CheckConstraint,
+    Computed,
     DateTime,
     Double,
     ForeignKey,
@@ -70,6 +71,14 @@ class Property(UUIDPrimaryKey, Timestamps, Base):
     street_address: Mapped[str | None] = mapped_column(String(200))
     latitude: Mapped[float | None] = mapped_column(Double)
     longitude: Mapped[float | None] = mapped_column(Double)
+    # What the public may see (about 100 m). Rounded by the database, which also builds the
+    # searchable point `geo_public` the same way.
+    public_latitude: Mapped[float | None] = mapped_column(
+        Double, Computed("round(latitude::numeric, 3)::double precision", persisted=True)
+    )
+    public_longitude: Mapped[float | None] = mapped_column(
+        Double, Computed("round(longitude::numeric, 3)::double precision", persisted=True)
+    )
     bedrooms: Mapped[int | None] = mapped_column(SmallInteger)
     bathrooms: Mapped[int | None] = mapped_column(SmallInteger)
     toilets: Mapped[int | None] = mapped_column(SmallInteger)

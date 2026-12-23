@@ -2,7 +2,7 @@ import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
 
-from sqlalchemy import and_, not_, or_, select
+from sqlalchemy import ColumnElement, and_, func, not_, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,6 +27,21 @@ def is_expired(listing: Listing, now: datetime) -> bool:
         listing.status == Status.APPROVED
         and listing.expires_at is not None
         and listing.expires_at <= now
+    )
+
+
+def public_conditions() -> tuple[ColumnElement[bool], ...]:
+    """`is_public` as a query filter; a test holds the two together.
+
+    The query must join Listing.property, Listing.provider and the provider's User.
+    """
+    return (
+        Listing.status == Status.APPROVED,
+        Listing.paused_at.is_(None),
+        or_(Listing.expires_at.is_(None), Listing.expires_at > func.now()),
+        Agent.identity_status == VerificationStatus.VERIFIED,
+        User.status == UserStatus.ACTIVE,
+        Property.deleted_at.is_(None),
     )
 
 

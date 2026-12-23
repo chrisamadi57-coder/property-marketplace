@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from sqlalchemy import (
     CheckConstraint,
+    Computed,
     DateTime,
     ForeignKey,
     Index,
@@ -22,6 +23,13 @@ from app.modules.properties.models import Property, in_list
 
 TRANSACTION_TYPES = ("rent", "sale", "lease")
 FREQUENCIES = ("one_off", "monthly", "quarterly", "biannual", "annual")
+
+
+ANNUAL_PRICE_SQL = (
+    "price * CASE payment_frequency WHEN 'monthly' THEN 12 WHEN 'quarterly' THEN 4 "
+    "WHEN 'biannual' THEN 2 ELSE 1 END"
+)
+_LIVE = text("status = 'approved' AND paused_at IS NULL")
 
 
 class Listing(UUIDPrimaryKey, Timestamps, Base):
@@ -46,6 +54,14 @@ class Listing(UUIDPrimaryKey, Timestamps, Base):
         ),
         Index("ix_listings_status_updated", "status", "updated_at"),
         Index(
+            "ix_listings_search_price",
+            "transaction_type",
+            "currency",
+            "annual_price",
+            postgresql_where=_LIVE,
+        ),
+        Index("ix_listings_search_newest", "published_at", "id", postgresql_where=_LIVE),
+        Index(
             "uq_listings_one_open_per_property",
             "property_id",
             "transaction_type",
@@ -65,6 +81,8 @@ class Listing(UUIDPrimaryKey, Timestamps, Base):
     transaction_type: Mapped[str] = mapped_column(String(8))
     price: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     currency: Mapped[str] = mapped_column(String(3))
+    # Comparable across payment periods; a one-off price is taken as it is.
+    annual_price: Mapped[Decimal] = mapped_column(Numeric(16, 2), Computed(ANNUAL_PRICE_SQL))
     payment_frequency: Mapped[str] = mapped_column(String(12))
     status: Mapped[str] = mapped_column(String(20), server_default=Status.DRAFT)
     # Whether the provider's authority to list was checked (Section 4).

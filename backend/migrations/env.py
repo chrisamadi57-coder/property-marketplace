@@ -7,8 +7,8 @@ from typing import Any
 from alembic import context
 from sqlalchemy import create_engine, pool
 from sqlalchemy.dialects.postgresql.base import ischema_names
-from sqlalchemy.types import UserDefinedType
 
+from app.core.models import Geography
 from app.models import Base
 
 config = context.config
@@ -19,19 +19,16 @@ url = config.attributes.get("database_url") or os.environ["DATABASE_URL"]
 
 
 # Created by migrations and deliberately not mapped by the ORM.
-UNMAPPED = {("column", "geo"), ("index", "ix_properties_geo")}
+UNMAPPED = {
+    ("column", "geo"),
+    ("index", "ix_properties_geo"),
+    ("column", "geo_public"),
+    ("index", "ix_properties_geo_public"),
+}
 
 
-class _Geography(UserDefinedType[str]):
-    """Lets reflection recognise the PostGIS column that the ORM does not map."""
-
-    cache_ok = True
-
-    def __init__(self, *_: object) -> None:
-        pass
-
-
-ischema_names.setdefault("geography", _Geography)
+# Lets reflection recognise the PostGIS columns.
+ischema_names.setdefault("geography", Geography)
 
 
 def include_name(name: str | None, type_: str, parent_names: Any) -> bool:

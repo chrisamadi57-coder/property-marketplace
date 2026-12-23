@@ -22,6 +22,7 @@ from app.modules.media.storage import ObjectStorage
 from app.modules.moderation.router import report_router
 from app.modules.moderation.router import router as moderation_router
 from app.modules.properties.router import router as properties_router
+from app.modules.search.router import router as search_router
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -65,6 +66,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(properties_router)
     app.include_router(listings_router)
     app.include_router(public_listings_router)
+    app.include_router(search_router)
     app.include_router(verification_router)
     app.include_router(moderation_router)
     app.include_router(report_router)

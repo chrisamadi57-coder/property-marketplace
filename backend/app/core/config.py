@@ -54,6 +54,7 @@ class Settings(BaseSettings):
     upload_rate_limit_per_user: int = Field(default=100, ge=1)
     max_documents_per_agent: int = Field(default=30, ge=1, le=200)
     report_rate_limit_per_user: int = Field(default=20, ge=1)
+    search_rate_limit_per_ip: int = Field(default=300, ge=1)  # per minute
     listing_lifetime_days: int = Field(default=90, ge=1, le=730)
 
     @field_validator("database_url")

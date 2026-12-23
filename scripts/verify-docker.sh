@@ -50,7 +50,7 @@ pass "PostgreSQL 18"
 [[ "$(query 'SELECT postgis_version()')" == 3* ]] || fail "expected PostGIS 3"
 pass "PostGIS 3"
 
-[ "$(query 'SELECT version_num FROM alembic_version')" = "0003" ] || fail "migrations not applied"
+[ "$(query 'SELECT version_num FROM alembic_version')" = "0004" ] || fail "migrations not applied"
 pass "database migrated"
 
 api="http://127.0.0.1:$API_PORT/api/v1/auth"
@@ -66,7 +66,7 @@ new="$account,\"display_name\":\"Verify\",\"role\":\"agent\"}"
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$api/me")" = 401 ] || fail "anonymous access"
 pass "registration and authentication"
 
-# --- property -> photograph -> listing -> verification -> moderation -> public view ---
+# --- property -> photograph -> listing -> verification -> moderation -> search ---
 base="http://127.0.0.1:$API_PORT/api/v1"
 json_field() { sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p"; }
 tmp=$(mktemp -d)
@@ -127,9 +127,17 @@ agent=$(as provider "$base/agents/me" | json_field id)
 [ "$(public)" = 200 ] || fail "approved listing is not public"
 pass "only an approved listing from a verified provider is public"
 
+search() { curl -fsS "$base/public/listings?$1"; }
+found() { search "$1" | grep -q "\"id\":\"$listing\""; }
+found 'transaction_type=rent&state=Lagos&city=ikeja&max_price=100' || fail "approved listing not found by search"
+if found 'transaction_type=sale'; then fail "search ignored the transaction type"; fi
+if found 'transaction_type=rent&max_price=99'; then fail "search ignored the price"; fi
+pass "search finds the approved listing and applies filters"
+
 [ "$(status_code admin "admin/listings/$listing/suspend" '{"reason":"verification test"}')" = 200 ] ||
   fail "suspension"
 [ "$(public)" = 404 ] || fail "suspended listing is public"
+if found 'transaction_type=rent'; then fail "suspended listing is searchable"; fi
 as admin "$base/admin/audit-logs" | grep -q '"listing.suspend"' || fail "decision not audited"
 pass "moderation decisions take effect and are audited"
 rm -rf "$tmp"

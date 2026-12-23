@@ -67,6 +67,12 @@ with source message), `outbox_events` (type, payload, dispatched_at), and
   rejected; suspended from any state, reinstated to unverified. Renaming a business, moving a
   property or changing the transaction type returns the related check to unverified.
 
+## As built in Section 5
+Migration `0004` adds `properties.public_latitude`, `public_longitude` (rounded to 3 places) and
+`geo_public` (a geography point made from them), all computed by the database, and
+`listings.annual_price` (the price per year). Indexes: GiST on `geo_public`; partial indexes on
+approved, unpaused listings for newest-first and price order.
+
 ## Listing states
 ```
 draft -submit-> pending_review -approve-> approved -close-> rented | sold | leased

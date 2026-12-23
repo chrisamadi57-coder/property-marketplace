@@ -14,6 +14,7 @@ PUBLIC = {
     ("post", "/api/v1/auth/register"),
     ("post", "/api/v1/auth/login"),
     ("get", "/api/v1/public/listings/{listing_id}"),
+    ("get", "/api/v1/public/listings"),
 }
 
 

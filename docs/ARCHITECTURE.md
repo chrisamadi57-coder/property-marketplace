@@ -10,6 +10,12 @@ exist. Everything else is the design.
 - Documents are never presigned: the API checks access on each download, serves them as attachments
   and audits administrator views.
 
+## Search (implemented)
+`modules/search` holds the criteria and the query, to be reused by saved searches and WhatsApp.
+It shares the definition of "public" with the listing view, searches only the rounded position, and
+refuses unknown parameters so a mistyped filter is not silently ignored. Pages are offset based with
+an exact total.
+
 ## Listings and media (implemented)
 - The listing state machine is data (`listings/state.py`); every status change goes through it.
 - One function, `is_public`, defines public visibility. The public view omits the street address and

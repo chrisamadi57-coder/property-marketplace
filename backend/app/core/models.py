@@ -5,6 +5,7 @@ from datetime import datetime
 
 from sqlalchemy import DateTime, MetaData, func, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.types import UserDefinedType
 
 NAMING_CONVENTION = {
     "ix": "ix_%(table_name)s_%(column_0_name)s",
@@ -31,3 +32,15 @@ class Timestamps(CreatedAt):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class Geography(UserDefinedType[str]):
+    """The PostGIS type, for casts and for reflecting columns the ORM does not map."""
+
+    cache_ok = True
+
+    def __init__(self, *_: object) -> None:
+        pass
+
+    def get_col_spec(self, **_: object) -> str:
+        return "geography"
