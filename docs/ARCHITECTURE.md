@@ -10,6 +10,11 @@ exist. Everything else is the design.
 - Documents are never presigned: the API checks access on each download, serves them as attachments
   and audits administrator views.
 
+## WhatsApp (implemented)
+`modules/whatsapp` handles the webhook, sending and the worker; `modules/conversations` holds the
+chat flow. PostgreSQL is the queue, and the worker is a task inside the API process, so no extra
+service is needed yet. Details in `WHATSAPP.md`.
+
 ## Search (implemented)
 `modules/search` holds the criteria and the query, to be reused by saved searches and WhatsApp.
 It shares the definition of "public" with the listing view, searches only the rounded position, and

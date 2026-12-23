@@ -11,6 +11,11 @@ STORAGE_SECRET_KEY=$(openssl rand -hex 24)
 export POSTGRES_PASSWORD REDIS_PASSWORD STORAGE_SECRET_KEY
 export STORAGE_ACCESS_KEY=verify STORAGE_BUCKET=property-media
 export STORAGE_PORT=58333 STORAGE_PUBLIC_ENDPOINT=http://127.0.0.1:58333
+# WhatsApp with made-up credentials and an unreachable "Meta": nothing leaves this machine.
+export WHATSAPP_ACCESS_TOKEN=verify WHATSAPP_PHONE_NUMBER_ID=100 WHATSAPP_API_BASE=http://127.0.0.1:9
+WHATSAPP_APP_SECRET=$(openssl rand -hex 24)
+WHATSAPP_VERIFY_TOKEN=$(openssl rand -hex 24)
+export WHATSAPP_APP_SECRET WHATSAPP_VERIFY_TOKEN
 export POSTGRES_PORT=55432 REDIS_PORT=56379 API_PORT=58000 WEB_PORT=53000
 compose() { COMPOSE_DISABLE_ENV_FILE=1 docker compose -p marketplace-verify "$@"; }
 
@@ -50,7 +55,7 @@ pass "PostgreSQL 18"
 [[ "$(query 'SELECT postgis_version()')" == 3* ]] || fail "expected PostGIS 3"
 pass "PostGIS 3"
 
-[ "$(query 'SELECT version_num FROM alembic_version')" = "0004" ] || fail "migrations not applied"
+[ "$(query 'SELECT version_num FROM alembic_version')" = "0005" ] || fail "migrations not applied"
 pass "database migrated"
 
 api="http://127.0.0.1:$API_PORT/api/v1/auth"
@@ -141,6 +146,26 @@ if found 'transaction_type=rent'; then fail "suspended listing is searchable"; f
 as admin "$base/admin/audit-logs" | grep -q '"listing.suspend"' || fail "decision not audited"
 pass "moderation decisions take effect and are audited"
 rm -rf "$tmp"
+
+hook="http://127.0.0.1:$API_PORT/webhooks/whatsapp"
+handshake=$(curl -fsS "$hook?hub.mode=subscribe&hub.challenge=42&hub.verify_token=$WHATSAPP_VERIFY_TOKEN")
+[ "$handshake" = 42 ] || fail "webhook verification"
+event='{"object":"whatsapp_business_account","entry":[{"changes":[{"field":"messages","value":{"metadata":{"phone_number_id":"100"},"messages":[{"id":"wamid.verify","from_user_id":"NG.verify","timestamp":"'$(date +%s)'","type":"text","text":{"body":"hi"}}]}}]}]}'
+deliver() {
+  curl -s -o /dev/null -w '%{http_code}' -H "X-Hub-Signature-256: sha256=$1" --data-binary "$event" "$hook"
+}
+signature=$(printf '%s' "$event" | openssl dgst -sha256 -hmac "$WHATSAPP_APP_SECRET" | sed 's/.* //')
+[ "$(deliver 0000)" = 403 ] || fail "unsigned webhook accepted"
+[ "$(deliver "$signature")" = 200 ] || fail "signed webhook refused"
+[ "$(deliver "$signature")" = 200 ] || fail "repeated webhook refused"
+pass "WhatsApp webhook checks signatures"
+for _ in $(seq 30); do
+  attempted=$(query 'SELECT count(*) FROM conversation_messages WHERE attempts > 0')
+  [ "$attempted" = 1 ] && break
+  sleep 1
+done
+[ "$attempted" = 1 ] || fail "message was not answered exactly once"
+pass "WhatsApp message answered once, reply queued for sending"
 
 for service in api web; do
   uid=$(compose exec -T "$service" id -u) || fail "cannot inspect $service"

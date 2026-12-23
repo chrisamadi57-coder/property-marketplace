@@ -4,6 +4,7 @@
     python -m app.cli set-status EMAIL active|suspended "reason"
     python -m app.cli init-storage      create the media buckets if missing
     python -m app.cli purge-media       retry removal of deleted or abandoned files
+    python -m app.cli chat              try the WhatsApp chat here (not in production)
 
 The password is read from a prompt (or ADMIN_PASSWORD), never from the command line.
 """
@@ -25,6 +26,7 @@ from app.modules.agents import documents
 from app.modules.audit_logs import service as audit
 from app.modules.authentication import passwords
 from app.modules.authentication.schemas import PASSWORD_MAX, PASSWORD_MIN
+from app.modules.conversations import console
 from app.modules.media import service as media
 from app.modules.media.storage import ObjectStorage
 from app.modules.users import repository as users
@@ -91,6 +93,12 @@ async def run_storage(command: str, session: AsyncSession, settings: Settings) -
 async def run(args: argparse.Namespace, settings: Settings) -> None:
     engine = create_engine(settings)
     try:
+        if args.command == "chat":
+            if settings.app_env == "production":
+                raise CommandError("chat is for development and testing only")
+            sessions = async_sessionmaker(engine, expire_on_commit=False)
+            await console.chat(sessions, ObjectStorage.from_settings(settings))
+            return
         async with async_sessionmaker(engine, expire_on_commit=False)() as session:
             if args.command in ("init-storage", "purge-media"):
                 await run_storage(args.command, session, settings)
@@ -115,6 +123,7 @@ def main(argv: list[str] | None = None) -> int:
     status.add_argument("reason")
     commands.add_parser("init-storage")
     commands.add_parser("purge-media")
+    commands.add_parser("chat")
     args = parser.parse_args(argv)
     try:
         asyncio.run(run(args, get_settings()))

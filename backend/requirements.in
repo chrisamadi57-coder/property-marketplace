@@ -11,3 +11,4 @@ email-validator==2.4.0
 boto3==1.45.7
 pillow==13.0.0
 python-multipart==0.0.37
+httpx==0.29.0

@@ -31,6 +31,9 @@ remains Cloudflare R2; **it has not been tested.** boto3 calls run in threads.
 release. The app does not call `ImageMath` and decodes only JPEG, PNG and WebP. CI ignores exactly
 this ID; recheck whenever dependencies are updated.
 
+Added in Section 6: httpx 0.29.0 as a runtime dependency (Cloud API calls; already used by tests).
+Graph API version v27.0, the latest reported on 2026-12-23; override with `WHATSAPP_API_VERSION`.
+
 Deferred until used: Celery (S8), Sentry (S10).
 
 Image tags are pinned but not digest-pinned (Section 10).

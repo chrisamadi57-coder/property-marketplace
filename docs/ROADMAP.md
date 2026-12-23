@@ -7,7 +7,7 @@
 | 3 | Properties, listings, images, object storage | **PASS** | Docker |
 | 4 | Verification, moderation, audit | **PASS** | Docker |
 | 5 | Search and PostGIS | **PASS** | Docker |
-| 6 | WhatsApp webhooks, client, conversations | Not started | Meta test assets for the live part of the gate |
+| 6 | WhatsApp webhooks, client, conversations | Built; awaiting Docker check; live test not run | Docker; Meta test assets |
 | 7 | Saved searches, matching, outbox | Not started | none |
 | 8 | Celery, templates, alerts, digests, retries | Not started | approved templates for live sends |
 | 9 | Admin and agent dashboards | Not started | none |

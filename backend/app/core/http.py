@@ -46,6 +46,8 @@ UPLOAD_OPENAPI: dict[str, Any] = {
 }
 _MULTIPART_OVERHEAD = 16 * 1024
 JSON_BODY_LIMIT = 128 * 1024
+# Meta batches events into bodies of up to 3 MB.
+WEBHOOK_BODY_LIMIT = 3 * 1024 * 1024
 
 
 class BodyLimitMiddleware:
@@ -61,6 +63,8 @@ class BodyLimitMiddleware:
             return
         is_upload = scope["method"] == "POST" and _UPLOAD_PATH.match(scope["path"])
         limit = self.max_upload if is_upload else JSON_BODY_LIMIT
+        if scope["path"] == "/webhooks/whatsapp":
+            limit = WEBHOOK_BODY_LIMIT
         declared = dict(scope["headers"]).get(b"content-length", b"")
         if declared.isdigit() and int(declared) > limit:
             response = JSONResponse({"detail": TooLarge.detail}, status_code=413)

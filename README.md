@@ -2,7 +2,8 @@
 
 A WhatsApp-first marketplace for renting, buying and leasing property.
 
-**Status: Sections 1-5 are complete.** See [the Section 5 report](docs/reports/SECTION-05.md). WhatsApp and the dashboards do not exist yet.
+**Status: Sections 1-5 are complete; Section 6 (WhatsApp) is built and awaiting its Docker check.**
+See [the Section 6 report](docs/reports/SECTION-06.md) and [WhatsApp](docs/WHATSAPP.md).
 
 ## Run with Docker
 
@@ -88,6 +89,7 @@ need the `X-CSRF-Token` header returned by login and `/me`.
 
 | Method | Path | Who | Notes |
 |---|---|---|---|
+| GET, POST | `/webhooks/whatsapp` | Meta | signed; see [WhatsApp](docs/WHATSAPP.md) |
 | GET | `/health/live`, `/health/ready` | anyone | ready returns 503 if PostgreSQL or Redis is down |
 | POST | `/api/v1/auth/register` | anyone | email, password (12-128), display_name, role seeker/owner/agent |
 | POST | `/api/v1/auth/login` | anyone | sets the session cookie; returns `csrf_token` |
@@ -127,7 +129,7 @@ need the `X-CSRF-Token` header returned by login and `/me`.
 | GET | `/api/v1/admin/users` | admin | `limit` 1-100, `offset` |
 | POST | `/api/v1/admin/users/{id}/suspend`, `/reactivate` | admin | needs `reason`; audited |
 
-Operator commands: `python -m app.cli create-admin|set-status|init-storage|purge-media`.
+Operator commands: `python -m app.cli create-admin|set-status|init-storage|purge-media|chat`.
 Run `purge-media` now and then to remove files left behind by failed deletions or uploads (photographs and documents).
 
 ## Search

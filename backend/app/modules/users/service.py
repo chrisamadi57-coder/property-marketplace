@@ -34,6 +34,33 @@ async def get_or_create_whatsapp_user(
     raise AssertionError("unreachable")
 
 
+async def get_or_create_whatsapp_sender(
+    session: AsyncSession,
+    *,
+    whatsapp_user_id: str | None,
+    phone_e164: str | None,
+    display_name: str,
+) -> User:
+    """As above, but a number stuck on another account never stops the person being answered."""
+    try:
+        return await get_or_create_whatsapp_user(
+            session,
+            whatsapp_user_id=whatsapp_user_id,
+            phone_e164=phone_e164,
+            display_name=display_name,
+        )
+    except PhoneInUse:
+        await session.rollback()
+        if not whatsapp_user_id:
+            raise
+        return await get_or_create_whatsapp_user(
+            session,
+            whatsapp_user_id=whatsapp_user_id,
+            phone_e164=None,
+            display_name=display_name,
+        )
+
+
 async def _resolve(
     session: AsyncSession, bsuid: str | None, phone: str | None, display_name: str
 ) -> User:

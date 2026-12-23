@@ -3,7 +3,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import AnyHttpUrl, Field, SecretStr, field_validator
+from pydantic import AnyHttpUrl, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -31,12 +31,16 @@ class Settings(BaseSettings):
     register_rate_window_seconds: int = Field(default=3600, ge=1)
     redis_key_prefix: str = "pm"
 
-    # WhatsApp values are unused until Section 6.
+    # WhatsApp. The webhook needs the secret and verify token; replying also needs the other two.
     whatsapp_access_token: SecretStr | None = None
     whatsapp_phone_number_id: str | None = None
     whatsapp_business_account_id: str | None = None
     whatsapp_app_secret: SecretStr | None = None
     whatsapp_verify_token: SecretStr | None = None
+    whatsapp_api_base: AnyHttpUrl = AnyHttpUrl("https://graph.facebook.com")
+    whatsapp_api_version: str = Field(default="v27.0", pattern=r"^v[0-9]{1,3}\.[0-9]$")
+    whatsapp_worker_enabled: bool = True
+    whatsapp_rate_limit_per_sender: int = Field(default=30, ge=1)  # per minute
     storage_endpoint: str | None = None
     storage_access_key: SecretStr | None = None
     storage_secret_key: SecretStr | None = None
@@ -56,6 +60,12 @@ class Settings(BaseSettings):
     report_rate_limit_per_user: int = Field(default=20, ge=1)
     search_rate_limit_per_ip: int = Field(default=300, ge=1)  # per minute
     listing_lifetime_days: int = Field(default=90, ge=1, le=730)
+
+    @model_validator(mode="after")
+    def _token_only_over_https(self) -> "Settings":
+        if self.app_env == "production" and self.whatsapp_api_base.scheme != "https":
+            raise ValueError("WHATSAPP_API_BASE must use https in production")
+        return self
 
     @field_validator("database_url")
     @classmethod

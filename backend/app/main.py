@@ -1,5 +1,6 @@
 """Application factory. Run with: uvicorn app.main:create_app --factory"""
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -23,6 +24,9 @@ from app.modules.moderation.router import report_router
 from app.modules.moderation.router import router as moderation_router
 from app.modules.properties.router import router as properties_router
 from app.modules.search.router import router as search_router
+from app.modules.whatsapp.client import WhatsAppClient
+from app.modules.whatsapp.router import router as whatsapp_router
+from app.modules.whatsapp.worker import Worker
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -41,9 +45,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.redis = redis
         app.state.storage = ObjectStorage.from_settings(settings)
         app.state.document_storage = ObjectStorage.from_settings(settings, documents=True)
+        task, client = None, None
+        if settings.whatsapp_access_token and settings.whatsapp_phone_number_id:
+            client = WhatsAppClient(settings)
+            worker = Worker(app.state.session_factory, redis, app.state.storage, settings, client)
+            app.state.whatsapp_worker = worker
+            if settings.whatsapp_worker_enabled:
+                task = asyncio.create_task(worker.run())
         try:
             yield
         finally:
+            if task:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+            if client:
+                await client.close()
             await redis.aclose()
             await engine.dispose()
 
@@ -70,4 +86,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(verification_router)
     app.include_router(moderation_router)
     app.include_router(report_router)
+    app.include_router(whatsapp_router)
     return app

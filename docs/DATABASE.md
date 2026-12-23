@@ -73,6 +73,11 @@ Migration `0004` adds `properties.public_latitude`, `public_longitude` (rounded 
 `listings.annual_price` (the price per year). Indexes: GiST on `geo_public`; partial indexes on
 approved, unpaused listings for newest-first and price order.
 
+## As built in Section 6
+Migration `0005` adds `webhook_events` (unique on provider and event key; payload emptied once
+processed), `conversations` (one per user) and `conversation_messages` (outbound rows are the send
+queue). A `seq` identity column gives the processing and sending order.
+
 ## Listing states
 ```
 draft -submit-> pending_review -approve-> approved -close-> rented | sold | leased
