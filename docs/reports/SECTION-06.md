@@ -25,7 +25,7 @@ It must end with `Docker gate passed.` **No message has been exchanged with Meta
 
 ## IMPLEMENTATION
 **Features:** `GET`/`POST /webhooks/whatsapp`; a guided chat; a send queue with retries; delivery
-reports; a terminal version of the chat (`python -m app.cli chat`).
+reports; a terminal version of the chat (`python -m app.cli chat --demo` adds unsaved sample listings).
 
 **Created:** `modules/whatsapp/` (webhook, payload reading, client, service, worker),
 `modules/conversations/` (flow, messages, budget reading, terminal chat),
@@ -44,8 +44,8 @@ reports; a terminal version of the chat (`python -m app.cli chat`).
 ## TEST RESULTS
 | Suite | Total | Passed | Failed | Skipped |
 |---|---|---|---|---|
-| Backend (fresh clone, Python 3.13) | 392 | 392 | 0 | 0 |
-| Backend (Python 3.12) | 392 | 392 | 0 | 0 |
+| Backend (fresh clone, Python 3.13) | 393 | 393 | 0 | 0 |
+| Backend (Python 3.12) | 393 | 393 | 0 | 0 |
 | Playwright | 3 | 3 | 0 | 0 |
 
 Backend coverage: 94% (lines and branches). ruff, mypy, ESLint, tsc and the Next.js build pass. The
