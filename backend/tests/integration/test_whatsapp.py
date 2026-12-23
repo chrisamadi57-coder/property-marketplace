@@ -669,6 +669,24 @@ async def test_the_running_app_answers_on_its_own(
         assert "Welcome" in bodies(meta.sent)
 
 
+async def test_console_demo_shows_samples_and_keeps_nothing(
+    api: Api, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    typed = iter(["1", "1", "lekki", "3m", "1"])
+
+    def fake_input(_: str) -> str:
+        try:
+            return next(typed)
+        except StopIteration:
+            raise KeyboardInterrupt from None  # Ctrl+C ends the chat quietly
+
+    monkeypatch.setattr("builtins.input", fake_input)
+    await console.chat(api.app.state.session_factory, None, samples=True)
+    output = capsys.readouterr().out
+    assert "SAMPLE: 2 bedroom apartment in Lekki" in output and "Showing 1 of 1" in output
+    assert await rows(api, User) == [] and await rows(api, Conversation) == []
+
+
 # --- smaller pieces ---
 
 

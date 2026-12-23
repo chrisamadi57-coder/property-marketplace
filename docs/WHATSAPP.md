@@ -4,11 +4,12 @@
 With the stack running:
 
 ```bash
-docker compose exec api python -m app.cli chat
+docker compose exec api python -m app.cli chat --demo
 ```
 
 This is the real chat flow against your database, in the terminal. Choose by number; type
-`loc 6.45,3.47` to share a location. Nothing about the visit is kept. Refused in production.
+`loc 6.45,3.47` to share a location. `--demo` adds made-up listings (Lekki, Ikeja, Surulere, Abuja) for that session only. Nothing about
+the visit is kept. Refused in production.
 
 ## What the chat does
 - First message: a welcome with **Find property** and **Register**.

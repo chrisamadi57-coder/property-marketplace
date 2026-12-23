@@ -5,6 +5,7 @@
     python -m app.cli init-storage      create the media buckets if missing
     python -m app.cli purge-media       retry removal of deleted or abandoned files
     python -m app.cli chat              try the WhatsApp chat here (not in production)
+    python -m app.cli chat --demo       the same, with made-up listings that are not kept
 
 The password is read from a prompt (or ADMIN_PASSWORD), never from the command line.
 """
@@ -97,7 +98,8 @@ async def run(args: argparse.Namespace, settings: Settings) -> None:
             if settings.app_env == "production":
                 raise CommandError("chat is for development and testing only")
             sessions = async_sessionmaker(engine, expire_on_commit=False)
-            await console.chat(sessions, ObjectStorage.from_settings(settings))
+            storage = ObjectStorage.from_settings(settings)
+            await console.chat(sessions, storage, samples=args.demo)
             return
         async with async_sessionmaker(engine, expire_on_commit=False)() as session:
             if args.command in ("init-storage", "purge-media"):
@@ -123,7 +125,8 @@ def main(argv: list[str] | None = None) -> int:
     status.add_argument("reason")
     commands.add_parser("init-storage")
     commands.add_parser("purge-media")
-    commands.add_parser("chat")
+    chat = commands.add_parser("chat")
+    chat.add_argument("--demo", action="store_true", help="add made-up listings for this session")
     args = parser.parse_args(argv)
     try:
         asyncio.run(run(args, get_settings()))

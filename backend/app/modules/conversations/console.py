@@ -1,11 +1,11 @@
 """Try the chat in a terminal, without WhatsApp. It uses the real flow and database."""
 
-import asyncio
+import signal
 import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.modules.conversations import flow
+from app.modules.conversations import demo, flow
 from app.modules.conversations.messages import Message
 from app.modules.conversations.models import Conversation
 from app.modules.media.storage import ObjectStorage
@@ -47,7 +47,25 @@ def read_input(line: str, choices: list[str]) -> flow.Incoming:
     return flow.Incoming("text", text=line[:1000])
 
 
-async def chat(sessions: async_sessionmaker[AsyncSession], storage: ObjectStorage | None) -> None:
+def ask() -> str | None:
+    """The next line, or None on Ctrl+C or end of input."""
+    # asyncio's Ctrl+C handler cannot interrupt input(), so use Python's while waiting.
+    previous = signal.signal(signal.SIGINT, signal.default_int_handler)
+    try:
+        return input("\n> ").strip()
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return None
+    finally:
+        signal.signal(signal.SIGINT, previous)
+
+
+async def chat(
+    sessions: async_sessionmaker[AsyncSession],
+    storage: ObjectStorage | None,
+    *,
+    samples: bool = False,
+) -> None:
     """A throwaway visitor: nothing about the conversation or account is kept."""
     async with sessions() as session:
         user = User(
@@ -60,6 +78,9 @@ async def chat(sessions: async_sessionmaker[AsyncSession], storage: ObjectStorag
         conversation = Conversation(user_id=user.id, state="menu", context={})
         session.add(conversation)
         await session.flush()
+        if samples:
+            await demo.add_samples(session)
+            print("Sample listings added for this session only. They are not real.")
 
         print(HELP)
         replies = [flow.welcome("Welcome! ")]
@@ -72,11 +93,8 @@ async def chat(sessions: async_sessionmaker[AsyncSession], storage: ObjectStorag
                     choices = options
                     for number, title in enumerate(options[len(options) // 2 :], 1):
                         print(f"  {number}. {title}")
-            try:
-                line = (await asyncio.to_thread(input, "\n> ")).strip()
-            except EOFError:
-                break
-            if line.lower() in ("quit", "exit"):
+            line = ask()  # blocking is fine: nothing else runs in this process
+            if line is None or line.lower() in ("quit", "exit"):
                 break
             incoming = read_input(line, choices)
             replies = await flow.respond(session, storage, conversation, user, incoming)
