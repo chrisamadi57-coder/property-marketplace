@@ -158,6 +158,8 @@ def api_settings(database_url: str, real_urls: tuple[str, str]) -> dict[str, Any
         "redis_url": real_urls[1],
         "redis_key_prefix": f"test-{uuid.uuid4().hex}",
         "register_rate_limit_per_ip": 1000,
+        # Tests run matching themselves, so results do not depend on timing.
+        "matching_worker_enabled": False,
     }
 
 

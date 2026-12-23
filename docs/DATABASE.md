@@ -78,6 +78,12 @@ Migration `0005` adds `webhook_events` (unique on provider and event key; payloa
 processed), `conversations` (one per user) and `conversation_messages` (outbound rows are the send
 queue). A `seq` identity column gives the processing and sending order.
 
+## As built in Section 7
+Migration `0006` adds `saved_searches` (criteria as columns; unique per user by a fingerprint),
+`listing_matches` (unique per search and listing), `outbox_events` (written in the same
+transaction as an approval or resume) and `notification_consents` (one row per grant; revoking
+stamps it).
+
 ## Listing states
 ```
 draft -submit-> pending_review -approve-> approved -close-> rented | sold | leased

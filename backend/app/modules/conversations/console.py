@@ -29,7 +29,10 @@ def render(message: Message) -> tuple[str, list[str]]:
         choices = action["sections"][0]["rows"]
     else:
         return body, []
-    return body, [c["id"] for c in choices] + [c["title"] for c in choices]
+    titles = [
+        c["title"] + (f" - {c['description']}" if c.get("description") else "") for c in choices
+    ]
+    return body, [c["id"] for c in choices] + titles
 
 
 def read_input(line: str, choices: list[str]) -> flow.Incoming:

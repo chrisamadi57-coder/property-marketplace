@@ -25,7 +25,7 @@ from app.modules.users.models import User
 
 # Built by the database from the rounded coordinates, so a search cannot locate a property more
 # precisely than the public view already shows it.
-_PUBLIC_GEO: ColumnElement[Any] = literal_column("properties.geo_public", Geography())
+PUBLIC_GEO: ColumnElement[Any] = literal_column("properties.geo_public", Geography())
 
 
 def _point(latitude: float, longitude: float) -> ColumnElement[Any]:
@@ -69,11 +69,51 @@ def _conditions(criteria: SearchCriteria) -> list[ColumnElement[bool]]:
     if criteria.latitude is not None and criteria.longitude is not None:
         metres = (criteria.radius_km or DEFAULT_RADIUS_KM) * 1000
         point = _point(criteria.latitude, criteria.longitude)
-        where.append(func.ST_DWithin(_PUBLIC_GEO, point, metres))
+        where.append(func.ST_DWithin(PUBLIC_GEO, point, metres))
     return where
 
 
-async def _covers(session: AsyncSession, property_ids: list[uuid.UUID]) -> dict[uuid.UUID, str]:
+def joined(statement: Any, where: list[ColumnElement[bool]]) -> Any:
+    """Listings with everything the public conditions look at."""
+    return (
+        statement.join(Listing.property)
+        .join(Property.location)
+        .join(Listing.provider)
+        .join(User, User.id == Agent.user_id)
+        .where(*where)
+    )
+
+
+EAGER = (
+    contains_eager(Listing.property).contains_eager(Property.location),
+    contains_eager(Listing.provider),
+)
+
+
+def to_result(
+    listing: Listing, cover: str | None, storage: ObjectStorage | None, metres: float | None
+) -> SearchResult:
+    prop = listing.property
+    return SearchResult(
+        id=listing.id,
+        title=listing.title,
+        transaction_type=listing.transaction_type,
+        price=listing.price,
+        currency=listing.currency,
+        payment_frequency=listing.payment_frequency,
+        annual_price=listing.annual_price,
+        category=prop.category,
+        location=prop.location,
+        bedrooms=prop.bedrooms,
+        bathrooms=prop.bathrooms,
+        cover_url=storage.url(cover) if storage and cover else None,
+        published_at=listing.published_at,
+        listing_authority_verified=listing.authority_status == VerificationStatus.VERIFIED,
+        distance_km=None if metres is None else round(metres / 1000, 1),
+    )
+
+
+async def covers(session: AsyncSession, property_ids: list[uuid.UUID]) -> dict[uuid.UUID, str]:
     """The first picture of each property, in one query."""
     rows = await session.execute(
         select(PropertyImage.property_id, PropertyImage.thumbnail_key)
@@ -95,18 +135,9 @@ async def search(
     distance = None
     if criteria.latitude is not None and criteria.longitude is not None:
         point = _point(criteria.latitude, criteria.longitude)
-        distance = func.ST_Distance(_PUBLIC_GEO, point)
+        distance = func.ST_Distance(PUBLIC_GEO, point)
 
-    def joined(statement: Any) -> Any:
-        return (
-            statement.join(Listing.property)
-            .join(Property.location)
-            .join(Listing.provider)
-            .join(User, User.id == Agent.user_id)
-            .where(*where)
-        )
-
-    total: int = await session.scalar(joined(select(func.count()).select_from(Listing))) or 0
+    total: int = await session.scalar(joined(select(func.count()).select_from(Listing), where)) or 0
 
     orderings: dict[str, Any] = {
         "newest": Listing.published_at.desc(),
@@ -119,44 +150,24 @@ async def search(
     if distance is not None:
         columns.append(distance.label("metres"))
     statement = (
-        joined(select(*columns))
-        .options(
-            contains_eager(Listing.property).contains_eager(Property.location),
-            contains_eager(Listing.provider),
-        )
+        joined(select(*columns), where)
+        .options(*EAGER)
         .order_by(orderings[criteria.sort], Listing.id.desc())  # the id makes pages stable
         .limit(criteria.page_size)
         .offset((criteria.page - 1) * criteria.page_size)
     )
     rows = (await session.execute(statement)).all()
-    covers = await _covers(session, [row[0].property_id for row in rows])
+    pictures = await covers(session, [row[0].property_id for row in rows])
 
-    items = []
-    for row in rows:
-        listing: Listing = row[0]
-        prop = listing.property
-        key = covers.get(prop.id)
-        items.append(
-            SearchResult(
-                id=listing.id,
-                title=listing.title,
-                transaction_type=listing.transaction_type,
-                price=listing.price,
-                currency=listing.currency,
-                payment_frequency=listing.payment_frequency,
-                annual_price=listing.annual_price,
-                category=prop.category,
-                location=prop.location,
-                bedrooms=prop.bedrooms,
-                bathrooms=prop.bathrooms,
-                cover_url=storage.url(key) if storage and key else None,
-                published_at=listing.published_at,
-                listing_authority_verified=(
-                    listing.authority_status == VerificationStatus.VERIFIED
-                ),
-                distance_km=round(row.metres / 1000, 1) if distance is not None else None,
-            )
+    items = [
+        to_result(
+            row[0],
+            pictures.get(row[0].property_id),
+            storage,
+            row.metres if distance is not None else None,
         )
+        for row in rows
+    ]
     return SearchPage(
         items=items,
         total=total,

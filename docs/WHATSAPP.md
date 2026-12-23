@@ -16,7 +16,11 @@ the visit is kept. Refused in production.
 - Find property: rent, buy or lease; place (typed or shared location); maximum budget; bedrooms;
   then 3 listings at a time.
 - Register: looking, owner or agent; name; business name for agents.
-- `menu` starts again. `stop` ends the current flow.
+- Save search: after results, choose how often; choosing records consent to be messaged.
+- My alerts: saved searches with their new matches; pause, resume or delete. Alerts are not sent
+  yet.
+- `menu` starts again. `stop` ends the current flow, pauses all saved searches and withdraws
+  consent.
 - English only. Free text is read only for places, budgets and names.
 
 ## How messages are handled

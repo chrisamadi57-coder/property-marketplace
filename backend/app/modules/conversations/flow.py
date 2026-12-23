@@ -5,21 +5,23 @@ happens inside the caller's transaction.
 """
 
 from dataclasses import dataclass
-from decimal import Decimal
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.agents.models import Agent
+from app.modules.conversations import alerts
 from app.modules.conversations import messages as say
+from app.modules.conversations.listing_text import listing_message
 from app.modules.conversations.messages import Message
 from app.modules.conversations.models import Conversation
 from app.modules.conversations.parsing import parse_budget
 from app.modules.locations.models import Location
 from app.modules.media.storage import ObjectStorage
+from app.modules.saved_searches.schemas import FREQUENCIES, Frequency
 from app.modules.search import service as search
-from app.modules.search.schemas import SearchCriteria, SearchResult
+from app.modules.search.schemas import SearchCriteria
 from app.modules.users.models import PROVIDER_ROLES, Role, User
 
 PAGE_SIZE = 3
@@ -27,13 +29,6 @@ MAX_PAGES = 100
 GREETINGS = {"hi", "hello", "hey", "menu", "start", "restart", "cancel", "home"}
 SKIP = {"skip", "any", "anywhere", "no", "none"}
 TYPES = {"rent": "rent", "buy": "sale", "sale": "sale", "lease": "lease"}
-FREQUENCY = {
-    "monthly": " per month",
-    "quarterly": " per quarter",
-    "biannual": " every 6 months",
-    "annual": " per year",
-    "one_off": "",
-}
 
 
 @dataclass(frozen=True)
@@ -50,7 +45,14 @@ def welcome(prefix: str = "") -> Message:
         f"{prefix}I can help you find property to rent, buy or lease.\n\n"
         "We keep your WhatsApp ID and your choices here to run this service."
     )
-    return say.buttons(body, [("menu:search", "Find property"), ("menu:register", "Register")])
+    return say.buttons(
+        body,
+        [
+            ("menu:search", "Find property"),
+            ("menu:alerts", "My alerts"),
+            ("menu:register", "Register"),
+        ],
+    )
 
 
 def _ask_type() -> Message:
@@ -95,6 +97,7 @@ async def respond(
     conversation: Conversation,
     user: User,
     incoming: Incoming,
+    max_saved_searches: int = 10,
 ) -> list[Message]:
     state = conversation.state
     context: dict[str, Any] = dict(conversation.context or {})
@@ -116,7 +119,13 @@ async def respond(
     reply = incoming.reply_id
     if incoming.kind == "text" and lowered == "stop":
         reset()
-        return [say.text("Okay. We only message you when you message us. Send 'menu' to return.")]
+        await alerts.stop(session, user)
+        return [
+            say.text(
+                "Okay. Alerts are off and any saved searches are paused. We will only message "
+                "you when you message us. Send 'menu' to return."
+            )
+        ]
     if incoming.kind == "text" and (lowered in GREETINGS):
         reset()
         return [welcome()]
@@ -132,6 +141,33 @@ async def respond(
             return [welcome(f"You are already registered as: {user.role}.\n\n")]
         reset("role")
         return [_ask_role()]
+
+    typed_alerts = state in {"menu", "results"} and lowered in {"my alerts", "alerts"}
+    if reply == "menu:alerts" or typed_alerts:
+        reset()
+        return await alerts.overview(session, user)
+    action, _, target = reply.partition(":")
+    if action in alerts.ACTIONS:
+        reset()
+        return await alerts.act(session, storage, user, action, target)
+    if reply == "search:save" or (state == "results" and lowered == "save"):
+        if "page" not in context:
+            reset("type")
+            return [_ask_type()]
+        move("frequency")
+        return [alerts.ask_frequency()]
+    if reply.startswith("freq:") or state == "frequency":
+        if "page" not in context:
+            reset("type")
+            return [_ask_type()]
+        frequency = reply.removeprefix("freq:") if reply else lowered
+        if frequency not in FREQUENCIES:
+            return [alerts.ask_frequency()]
+        criteria = _criteria(context)
+        reset()
+        return await alerts.save(
+            session, user, criteria, cast(Frequency, frequency), max_saved_searches
+        )
 
     # Choices made with buttons work even from an older message.
     kind = reply.removeprefix("type:") if reply.startswith("type:") else None
@@ -257,40 +293,9 @@ async def _find_place(session: AsyncSession, name: str) -> dict[str, str] | None
     return None
 
 
-def _money(amount: Decimal, currency: str) -> str:
-    number = f"{amount:,.2f}".removesuffix(".00")
-    return f"₦{number}" if currency == "NGN" else f"{currency} {number}"
-
-
-def _describe(item: SearchResult) -> str:
-    place = ", ".join(
-        part
-        for part in (item.location.neighbourhood, item.location.city, item.location.state)
-        if part
-    )
-    facts = [item.category.replace("_", " ").capitalize()]
-    if item.bedrooms is not None:
-        facts.append(f"{item.bedrooms} bed")
-    if item.bathrooms is not None:
-        facts.append(f"{item.bathrooms} bath")
-    lines = [
-        f"*{item.title}*",
-        _money(item.price, item.currency) + FREQUENCY.get(item.payment_frequency, ""),
-        place,
-        " · ".join(facts),
-    ]
-    if item.distance_km is not None:
-        lines.append(f"About {item.distance_km} km away")
-    if item.listing_authority_verified:
-        lines.append("✅ Listing authority verified")
-    return "\n".join(lines)
-
-
-async def _results(
-    session: AsyncSession, storage: ObjectStorage | None, context: dict[str, Any]
-) -> list[Message]:
+def _criteria(context: dict[str, Any]) -> SearchCriteria:
     place: dict[str, Any] = context.get("place") or {}
-    criteria = SearchCriteria(
+    return SearchCriteria(
         transaction_type=context["type"],
         max_price=context.get("max_price"),
         min_bedrooms=context.get("bedrooms") or None,
@@ -299,26 +304,25 @@ async def _results(
         page_size=PAGE_SIZE,
         **place,
     )
-    found = await search.search(session, storage, criteria)
-    again: list[tuple[str, str]] = [("menu:search", "New search"), ("menu:home", "Menu")]
+
+
+async def _results(
+    session: AsyncSession, storage: ObjectStorage | None, context: dict[str, Any]
+) -> list[Message]:
+    found = await search.search(session, storage, _criteria(context))
+    save = ("search:save", "Save search")
+    again: list[tuple[str, str]] = [save, ("menu:search", "New search"), ("menu:home", "Menu")]
     if not found.items:
         body = (
-            "Nothing matches yet. Try a wider area or a higher budget."
+            "Nothing matches yet. Save the search to keep an eye on it, or try a wider area."
             if found.total == 0
             else "That was the last of them."
         )
         return [say.buttons(body, again)]
 
-    replies: list[Message] = []
-    for item in found.items:
-        caption = _describe(item)
-        # WhatsApp fetches pictures itself, so only a public HTTPS link can work.
-        if item.cover_url and item.cover_url.startswith("https://"):
-            replies.append(say.image(item.cover_url, caption))
-        else:
-            replies.append(say.text(caption))
+    replies = [listing_message(item) for item in found.items]
     shown = (context["page"] - 1) * PAGE_SIZE + len(found.items)
     if shown < found.total and context["page"] < MAX_PAGES:
-        again = [("results:more", "Show more"), *again]
+        again = [("results:more", "Show more"), save, ("menu:search", "New search")]
     replies.append(say.buttons(f"Showing {shown} of {found.total}.", again))
     return replies

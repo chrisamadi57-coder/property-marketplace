@@ -19,6 +19,7 @@ from app.modules.audit_logs.models import AuditLog
 from app.modules.listings import service as listings
 from app.modules.listings.models import Listing
 from app.modules.listings.state import Action
+from app.modules.matching import outbox
 from app.modules.moderation.models import Report
 from app.modules.moderation.schemas import ReportCreate, VerificationItem
 from app.modules.users.models import User, UserStatus
@@ -188,6 +189,7 @@ async def approve(
     listing.expires_at = now + timedelta(days=lifetime_days)
     listing.rejection_reason = None
     _record(session, admin, listing, Action.APPROVE, before, reason)
+    outbox.listing_published(session, listing.id)
     await session.commit()
     return listing
 

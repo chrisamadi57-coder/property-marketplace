@@ -30,8 +30,12 @@ def buttons(body: str, choices: list[Choice]) -> Message:
     }
 
 
-def menu_list(body: str, button: str, choices: list[Choice]) -> Message:
+def menu_list(
+    body: str, button: str, choices: list[Choice], details: list[str] | None = None
+) -> Message:
     rows = [{"id": key, "title": label[:24]} for key, label in choices[:10]]
+    for row, detail in zip(rows, details or [], strict=False):
+        row["description"] = detail[:72]
     return {
         "type": "interactive",
         "interactive": {

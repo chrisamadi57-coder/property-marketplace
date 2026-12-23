@@ -59,6 +59,8 @@ class Settings(BaseSettings):
     max_documents_per_agent: int = Field(default=30, ge=1, le=200)
     report_rate_limit_per_user: int = Field(default=20, ge=1)
     search_rate_limit_per_ip: int = Field(default=300, ge=1)  # per minute
+    max_saved_searches_per_user: int = Field(default=10, ge=1, le=10)  # a chat list holds 10
+    matching_worker_enabled: bool = True
     listing_lifetime_days: int = Field(default=90, ge=1, le=730)
 
     @model_validator(mode="after")

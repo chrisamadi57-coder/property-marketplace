@@ -15,6 +15,7 @@ from app.modules.authentication.permissions import require_owner
 from app.modules.listings.models import Listing
 from app.modules.listings.schemas import ListingCreate, ListingData, ListingOut, ListingPatch
 from app.modules.listings.state import CLOSED, Action, Status, transition
+from app.modules.matching import outbox
 from app.modules.properties import service as properties
 from app.modules.properties.models import Property
 from app.modules.users.models import User, UserStatus
@@ -271,6 +272,8 @@ async def set_paused(
     if paused == (listing.paused_at is not None):
         raise Conflict("The listing is already paused" if paused else "The listing is not paused")
     listing.paused_at = datetime.now(UTC) if paused else None
+    if not paused:
+        outbox.listing_published(session, listing.id)
     await session.commit()
     return listing
 

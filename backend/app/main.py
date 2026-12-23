@@ -19,10 +19,12 @@ from app.modules.agents.verification_router import router as verification_router
 from app.modules.authentication.router import router as authentication_router
 from app.modules.listings.router import public_router as public_listings_router
 from app.modules.listings.router import router as listings_router
+from app.modules.matching.worker import Worker as MatchingWorker
 from app.modules.media.storage import ObjectStorage
 from app.modules.moderation.router import report_router
 from app.modules.moderation.router import router as moderation_router
 from app.modules.properties.router import router as properties_router
+from app.modules.saved_searches.router import router as saved_searches_router
 from app.modules.search.router import router as search_router
 from app.modules.whatsapp.client import WhatsAppClient
 from app.modules.whatsapp.router import router as whatsapp_router
@@ -52,12 +54,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.state.whatsapp_worker = worker
             if settings.whatsapp_worker_enabled:
                 task = asyncio.create_task(worker.run())
+        matching = None
+        if settings.matching_worker_enabled:
+            matching = asyncio.create_task(MatchingWorker(app.state.session_factory).run())
         try:
             yield
         finally:
-            if task:
-                task.cancel()
-                await asyncio.gather(task, return_exceptions=True)
+            running = [t for t in (task, matching) if t]
+            for each in running:
+                each.cancel()
+            await asyncio.gather(*running, return_exceptions=True)
             if client:
                 await client.close()
             await redis.aclose()
@@ -87,4 +93,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(moderation_router)
     app.include_router(report_router)
     app.include_router(whatsapp_router)
+    app.include_router(saved_searches_router)
     return app

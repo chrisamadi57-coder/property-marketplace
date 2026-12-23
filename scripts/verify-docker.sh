@@ -55,7 +55,7 @@ pass "PostgreSQL 18"
 [[ "$(query 'SELECT postgis_version()')" == 3* ]] || fail "expected PostGIS 3"
 pass "PostGIS 3"
 
-[ "$(query 'SELECT version_num FROM alembic_version')" = "0005" ] || fail "migrations not applied"
+[ "$(query 'SELECT version_num FROM alembic_version')" = "0006" ] || fail "migrations not applied"
 pass "database migrated"
 
 api="http://127.0.0.1:$API_PORT/api/v1/auth"
@@ -128,6 +128,8 @@ agent=$(as provider "$base/agents/me" | json_field id)
   fail "identity verification"
 [ "$(status_code provider "listings/$listing/submit" '{}')" = 200 ] || fail "listing submission"
 [ "$(public)" = 404 ] || fail "unapproved listing is public"
+saved=$(post admin saved-searches '{"criteria":{"transaction_type":"rent","city":"ikeja"}}' | json_field id)
+[ -n "$saved" ] || fail "saving a search"
 [ "$(status_code admin "admin/listings/$listing/approve" '{"version":1}')" = 200 ] || fail "approval"
 [ "$(public)" = 200 ] || fail "approved listing is not public"
 pass "only an approved listing from a verified provider is public"
@@ -138,6 +140,14 @@ found 'transaction_type=rent&state=Lagos&city=ikeja&max_price=100' || fail "appr
 if found 'transaction_type=sale'; then fail "search ignored the transaction type"; fi
 if found 'transaction_type=rent&max_price=99'; then fail "search ignored the price"; fi
 pass "search finds the approved listing and applies filters"
+
+matched() { as admin "$base/saved-searches/$saved/matches" | grep -q "\"id\":\"$listing\""; }
+for _ in $(seq 30); do
+  matched && break
+  sleep 1
+done
+matched || fail "approved listing not matched to the saved search"
+pass "a newly approved listing is matched to a saved search"
 
 [ "$(status_code admin "admin/listings/$listing/suspend" '{"reason":"verification test"}')" = 200 ] ||
   fail "suspension"

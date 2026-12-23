@@ -2,8 +2,9 @@
 
 A WhatsApp-first marketplace for renting, buying and leasing property.
 
-**Status: Sections 1-5 are complete; Section 6 (WhatsApp) is built and awaiting its Docker check.**
-See [the Section 6 report](docs/reports/SECTION-06.md) and [WhatsApp](docs/WHATSAPP.md).
+**Status: Sections 1-5 are complete; Sections 6 (WhatsApp) and 7 (saved searches) are built and
+awaiting the Docker check.** See [the Section 7 report](docs/reports/SECTION-07.md) and
+[WhatsApp](docs/WHATSAPP.md).
 
 ## Run with Docker
 
@@ -99,6 +100,10 @@ need the `X-CSRF-Token` header returned by login and `/me`.
 | GET | `/api/v1/agents/me` | owner, agent | |
 | GET | `/api/v1/agents/{id}` | that provider, admin | others get 404 |
 | PATCH | `/api/v1/agents/{id}` | that provider | `business_name` only |
+| POST, GET | `/api/v1/saved-searches` | signed in | `criteria` as in search, `frequency`; at most 10 |
+| PATCH, DELETE | `/api/v1/saved-searches/{id}` | its owner | `status` active/paused, `frequency` |
+| GET | `/api/v1/saved-searches/{id}/matches` | its owner | only listings still public |
+| POST | `/api/v1/saved-searches/{id}/matches/seen` | its owner | |
 | POST, GET | `/api/v1/properties` | owner, agent | create; list own |
 | GET | `/api/v1/properties/{id}` | its owner, admin | |
 | PATCH, DELETE | `/api/v1/properties/{id}` | its owner | delete is refused while listings exist |

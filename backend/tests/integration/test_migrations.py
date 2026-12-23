@@ -9,6 +9,10 @@ from tests.integration.conftest import DatabaseFactory, alembic_config
 pytestmark = pytest.mark.integration
 
 TABLES = {
+    "saved_searches",
+    "listing_matches",
+    "outbox_events",
+    "notification_consents",
     "webhook_events",
     "conversations",
     "conversation_messages",

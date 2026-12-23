@@ -190,7 +190,7 @@ async def _answer(
         flooding = True
 
     if not stale and not flooding:
-        await _reply(session, storage, user, data, received)
+        await _reply(session, storage, user, data, received, settings.max_saved_searches_per_user)
     event.status, event.processed_at, event.payload = "processed", datetime.now(UTC), None
     await session.commit()
 
@@ -201,6 +201,7 @@ async def _reply(
     user: User,
     data: dict[str, object],
     received: datetime,
+    max_saved_searches: int,
 ) -> None:
     await session.execute(
         insert(Conversation)
@@ -235,7 +236,9 @@ async def _reply(
         # Whatever was typed first, start with what the service is.
         replies = [flow.welcome("Welcome! ")]
     else:
-        replies = await flow.respond(session, storage, conversation, user, incoming)
+        replies = await flow.respond(
+            session, storage, conversation, user, incoming, max_saved_searches
+        )
 
     for reply in replies:
         session.add(
