@@ -1,15 +1,6 @@
 # SECTION: 6, WhatsApp
 
-Date: 2026-12-23. **COMPLETION STATUS: BLOCKED** (waiting for the Docker check)
-
-The code and tests pass against a simulated WhatsApp. The Docker stack changed (migration `0005`,
-WhatsApp settings, a new runtime library, new checks), so the project owner needs to run:
-
-```bash
-bash ./scripts/verify-docker.sh
-```
-
-It must end with `Docker gate passed.` **No message has been exchanged with Meta.**
+Date: 2026-12-23. **COMPLETION STATUS: PASS** (live test with Meta not run)
 
 ## Gate
 **PASS**: `scripts/verify-docker.sh` passed on the owner's machine (2026-12-23), covering
