@@ -6,7 +6,7 @@
 | 2 | Identity models, Alembic, registration, sessions, roles, ownership | **PASS** | Docker |
 | 3 | Properties, listings, images, object storage | **PASS** | Docker |
 | 4 | Verification, moderation, audit | **PASS** | Docker |
-| 5 | Search and PostGIS | Built; awaiting Docker check | Docker |
+| 5 | Search and PostGIS | **PASS** | Docker |
 | 6 | WhatsApp webhooks, client, conversations | Not started | Meta test assets for the live part of the gate |
 | 7 | Saved searches, matching, outbox | Not started | none |
 | 8 | Celery, templates, alerts, digests, retries | Not started | approved templates for live sends |

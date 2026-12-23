@@ -1,15 +1,9 @@
 # SECTION: 5, Search
 
-Date: 2026-12-23. **COMPLETION STATUS: BLOCKED** (waiting for the Docker check)
+Date: 2026-12-23. **COMPLETION STATUS: PASS**
 
-The code and tests pass. The Docker stack changed (migration `0004`, one new setting, new checks), so
-the section passes only after the project owner runs the script on real Docker:
-
-```bash
-bash ./scripts/verify-docker.sh
-```
-
-It must end with `Docker gate passed.`
+All Section 5 tests pass. The changed Docker stack (migration `0004`, the search setting and checks)
+was verified on real Docker by the project owner, whose output ended with `Docker gate passed.`
 
 ## Gate
 | Check | Result |
@@ -20,7 +14,7 @@ It must end with `Docker gate passed.`
 | Results and distances do not reveal an exact position | PASS |
 | Sorting and pagination, stable between pages | PASS |
 | Migrations (up, down, no drift) | PASS |
-| Docker stack (run by the project owner) | **NOT RUN** |
+| Docker stack (run by the project owner under WSL) | PASS |
 
 ## IMPLEMENTATION
 **Feature:** `GET /api/v1/public/listings`, open to anyone, limited to 300 requests per minute per
@@ -82,5 +76,4 @@ index.
   a maintenance window on a large live database.
 
 ## NEXT ACTION
-Run the Docker check and send the output. Section 6 (WhatsApp) starts after that and your approval;
-its live tests need Meta test credentials, and business verification is worth starting now.
+Section 6 (WhatsApp) starts once you approve it. Its live tests need Meta test credentials, and business verification is worth starting now.
