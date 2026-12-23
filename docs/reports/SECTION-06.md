@@ -48,7 +48,7 @@ reports; a terminal version of the chat (`python -m app.cli chat --demo` adds un
 | Backend (Python 3.12) | 393 | 393 | 0 | 0 |
 | Playwright | 3 | 3 | 0 | 0 |
 
-Backend coverage: 94% (lines and branches). ruff, mypy, ESLint, tsc and the Next.js build pass. The
+Backend coverage: 95% (lines and branches). ruff, mypy, ESLint, tsc and the Next.js build pass. The
 backend image builds under Podman and starts the application; Compose validates the file. The
 application checks in `verify-docker.sh` pass against natively running services. GitHub Actions has
 never run.
