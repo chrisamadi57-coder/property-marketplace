@@ -18,7 +18,7 @@ closes the Section 6 gate, which is still open.
 - 418 backend tests on Python 3.13 and 3.12, 96% coverage; 3 Playwright tests; lint, format,
   types and dependency audits clean (the one existing Pillow ignore remains).
 - One test runs every search filter through both search and matching and requires equal results.
-- 32 deliberate faults in the new code; the tests caught all of them after one added case.
+- 31 deliberate faults in the new code; the tests caught all of them after one added case.
 - The verification script's application checks pass natively, including a new matching check.
   The Docker run itself has not happened. GitHub Actions has never run.
 
