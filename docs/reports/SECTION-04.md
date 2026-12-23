@@ -1,9 +1,10 @@
 # SECTION: 4, Verification and moderation
 
-Date: 2026-12-23. **COMPLETION STATUS: BLOCKED**
+Date: 2026-12-23. **COMPLETION STATUS: PASS**
 
-All Section 4 tests pass. This section changes the Docker stack (migration `0003`, a second bucket,
-storage settings, `verify-docker.sh`), and that stack has not run on real Docker.
+All Section 4 tests pass. The changed Docker stack (migration `0003`, a second bucket, storage
+settings) was verified on real Docker by the project owner, whose output ended with
+`Docker gate passed.`
 
 ## Gate
 | Check | Result |
@@ -16,7 +17,7 @@ storage settings, `verify-docker.sh`), and that stack has not run on real Docker
 | User reports | PASS |
 | Every administrator decision and document view is audited | PASS |
 | Migrations (up, down, no drift) | PASS |
-| Docker stack | **NOT RUN** |
+| Docker stack (run by the project owner under WSL) | PASS |
 
 ## IMPLEMENTATION
 **Features:** document upload and download; verification requests and decisions; listing review
@@ -58,10 +59,8 @@ made tests fail and made an early mutation run look better than it was. The stor
 more capacity and everything was re-run. CI and Compose were given explicit capacity settings.
 
 **Docker:** the backend image builds under Podman, Compose validates the file, and the new checks in
-`verify-docker.sh` pass against natively running services. The full stack has **not** been run.
-
-### To clear the block
-`bash scripts/verify-docker.sh` → expect `Docker gate passed.` and exit code 0.
+`verify-docker.sh` pass against natively running services. The project owner then ran the full
+stack: all services healthy, every check passed.
 
 ## ISSUES
 | Problem | Root cause | Fix |
@@ -98,4 +97,4 @@ self-reporting; report rate limit; status fields cannot be set by providers.
 - Administrator accounts have a password only; add a second factor before launch.
 
 ## NEXT ACTION
-Run the Docker verification. Section 5 (search) starts only after it passes and you approve.
+Section 5 (search) starts once you approve it.

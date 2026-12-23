@@ -5,7 +5,7 @@
 | 1 | Foundation, health checks, Docker | **PASS** | Docker |
 | 2 | Identity models, Alembic, registration, sessions, roles, ownership | **PASS** | Docker |
 | 3 | Properties, listings, images, object storage | **PASS** | Docker |
-| 4 | Verification, moderation, audit | **BLOCKED**: rerun `verify-docker.sh` | Docker |
+| 4 | Verification, moderation, audit | **PASS** | Docker |
 | 5 | Search and PostGIS | Not started | none |
 | 6 | WhatsApp webhooks, client, conversations | Not started | Meta test assets for the live part of the gate |
 | 7 | Saved searches, matching, outbox | Not started | none |
