@@ -1,19 +1,22 @@
 # SECTION: 1, Project foundation
 
-Date: 2026-12-23. **COMPLETION STATUS: BLOCKED**
-
-Everything that can run on the build machine passes. The gate item *"Docker services start
-successfully"* has not been executed: there is no Docker daemon or root access here.
+Date: 2026-12-23. **COMPLETION STATUS: PASS**
 
 ## Gate
-| Required test | Result | How it was checked |
+| Required test | Result | Evidence |
 |---|---|---|
-| Backend starts | PASS | real uvicorn process over HTTP (smoke test); backend image also run |
-| Frontend starts | PASS | production build in Chromium; frontend image also run |
-| PostgreSQL connection works | PASS | real PostgreSQL 18.7 |
-| Redis connection works | PASS | real Redis 8.12.2 |
-| Health checks succeed | PASS | tests, plus a manual stop/restart drill on both services (200 → 503 → 200) |
-| Docker services start successfully | **NOT RUN** | see below |
+| Backend starts | PASS | real uvicorn process over HTTP (smoke test) |
+| Frontend starts | PASS | production build in Chromium |
+| PostgreSQL connection works | PASS | real PostgreSQL 18; also in the Docker run |
+| Redis connection works | PASS | real Redis 8; also in the Docker run |
+| Health checks succeed | PASS | tests; 503 and recovery also in the Docker run |
+| Docker services start successfully | PASS | `verify-docker.sh`, run by the project owner |
+
+### Docker verification (run by the project owner, not on the build machine)
+The owner reported that the gate passed: all services healthy; API reaches PostgreSQL and Redis;
+frontend reaches API; PostgreSQL 18 and PostGIS 3; non-root application containers; 503 during
+Redis and PostgreSQL failures and recovery after restart; clean teardown. The raw output is not
+stored in this repository.
 
 ## IMPLEMENTATION
 **Features:** FastAPI app factory; environment settings with masked secrets; async PostgreSQL
@@ -37,22 +40,12 @@ are not configured until their sections.
 Backend coverage: 99% of 131 statements, with branches. Frontend coverage: not measured.
 Also clean: ruff, ruff format, mypy strict, ESLint (no warnings), tsc, Next.js build.
 
-**Not run:** `scripts/verify-docker.sh` against real Docker, and the GitHub Actions workflow
-(no remote repository).
+**Final regression:** the pytest suite (26/26) and Playwright (3/3) were rerun on Python 3.13
+from a fresh clone of commit `f049638` with newly installed locked dependencies; lint, types,
+build, `npm audit` and `pip-audit` were clean. The Python 3.12 and repeated browser runs above
+are from the initial build; no application code has changed since.
 
-### Partial container evidence (not a substitute for the gate)
-- Docker Compose v5.8.1 accepted `docker-compose.yml` and rejected a missing password.
-- With rootless Podman, the backend image built from the committed Dockerfile. The frontend
-  image built only after removing `--chown=node:node` in a temporary copy.
-- Both images ran against the native PostgreSQL and Redis with `--user 0` and host networking.
-- The official PostgreSQL image could not start: its `chown` to a second user ID is impossible
-  with the single ID this sandbox can map.
-- So the Compose stack, container healthchecks, start-up order, volumes, service DNS and the
-  non-root runtime are **unverified**.
-
-### To clear the block
-Run `./scripts/verify-docker.sh` on any machine with Docker Compose v2 (or push to GitHub; the
-`docker` CI job runs it). It should end with `Docker gate passed.` If it fails, send the output.
+**Not run:** the GitHub Actions workflow (no remote repository). It is not a Section 1 gate item.
 
 ## ISSUES
 | Problem | Root cause | Fix |
@@ -76,6 +69,5 @@ Dependencies are locked (backend with hashes).
 authentication or user input beyond health routes yet. Image OS packages were not scanned.
 
 ## NEXT ACTION
-1. Run the Docker verification; Section 1 becomes PASS if it succeeds.
-2. Confirm the proposals in `../IMPLEMENTATION_PLAN.md`, especially the BSUID identity change.
-3. Approve Section 2. It will not start before then.
+Wait for approval to start Section 2. Before its schema is written, confirm the proposals in
+`../IMPLEMENTATION_PLAN.md`, especially the BSUID identity change.

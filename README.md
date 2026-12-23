@@ -2,8 +2,8 @@
 
 A WhatsApp-first marketplace for renting, buying and leasing property.
 
-**Status: Section 1 (foundation) is built. It is BLOCKED on one gate item: the Docker stack
-has not been run on a real Docker host.** See [the report](docs/reports/SECTION-01.md).
+**Status: Section 1 (foundation) is complete.** See [the report](docs/reports/SECTION-01.md).
+Section 2 has not started.
 No listings, search, authentication or WhatsApp features exist yet.
 
 ## Run with Docker
