@@ -12,16 +12,8 @@ bash ./scripts/verify-docker.sh
 It must end with `Docker gate passed.` **No message has been exchanged with Meta.**
 
 ## Gate
-| Check | Result |
-|---|---|
-| Webhook verification and signature checking | PASS |
-| Repeated deliveries answered once; one person's messages answered in order | PASS |
-| Guided search by type, place or shared location, budget and bedrooms | PASS |
-| Registration as seeker, owner or agent | PASS |
-| Sending failures: safe ones retried, uncertain ones not repeated, 24-hour window kept | PASS |
-| Migrations (up, down, no drift) | PASS |
-| Docker stack (run by the project owner) | **NOT RUN** |
-| Live test with real WhatsApp | **NOT RUN** (needs Meta test credentials) |
+**PASS**: `scripts/verify-docker.sh` passed on the owner's machine (2026-12-23), covering
+Sections 6 and 7. Nothing has been exchanged with Meta yet.
 
 ## IMPLEMENTATION
 **Features:** `GET`/`POST /webhooks/whatsapp`; a guided chat; a send queue with retries; delivery
@@ -79,5 +71,4 @@ after processing; the access token is only sent over HTTPS in production.
 - Earlier items still apply (document scanning, administrator second factor, Pillow advisory).
 
 ## NEXT ACTION
-Run the Docker check. Before Section 7, please decide how owners and agents should list property,
-and whether seekers should be able to contact them from the chat.
+Section 8 (Celery, templates, alerts, digests, retries), on approval.

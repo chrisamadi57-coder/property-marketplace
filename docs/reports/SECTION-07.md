@@ -1,8 +1,8 @@
 # SECTION: 7, saved searches, matching and outbox
 
 ## Gate
-**BLOCKED**: waiting for `scripts/verify-docker.sh` on a machine with Docker. The same run also
-closes the Section 6 gate, which is still open.
+**PASS**: `scripts/verify-docker.sh` passed on the owner's machine (2026-12-23), covering
+Sections 6 and 7.
 
 ## IMPLEMENTATION
 - Saved searches: API (`/api/v1/saved-searches`) and chat ("Save search", "My alerts": read new
@@ -20,7 +20,7 @@ closes the Section 6 gate, which is still open.
 - One test runs every search filter through both search and matching and requires equal results.
 - 31 deliberate faults in the new code; the tests caught all of them after one added case.
 - The verification script's application checks pass natively, including a new matching check.
-  The Docker run itself has not happened. GitHub Actions has never run.
+  The Docker run passed on the owner's machine. GitHub Actions has never run.
 
 ## LIMITATIONS
 - **No alerts are sent.** The frequency is stored but nothing uses it until Section 8.
@@ -38,4 +38,4 @@ closes the Section 6 gate, which is still open.
   where an unrevoked consent exists.
 
 ## NEXT ACTION
-Run the Docker check. Then Section 8 (Celery, templates, alerts, digests, retries), on approval.
+Section 8 (Celery, templates, alerts, digests, retries), on approval.
