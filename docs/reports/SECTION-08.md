@@ -19,7 +19,12 @@ Celery worker to queue an alert. **Nothing has been exchanged with Meta.**
 - Migration `0007`. New dependency: `celery[redis]` 5.7.0 (moves `python-dateutil` to 2.9.0).
 
 ## TEST RESULTS
-@RESULTS@
+- 443 backend tests on Python 3.13 and 3.12, 96% coverage; 3 Playwright tests; lint, format,
+  types and dependency audits clean (the one existing Pillow ignore remains).
+- 19 deliberate faults in the new code; the tests caught 17. The other two were in duplicate
+  safeguards: an extra row lock (removed) and a second 24-hour check (kept).
+- The verification script's application checks pass natively with a real Celery worker and beat.
+  The API image builds and the compose file parses. The Docker run itself has not happened.
 
 ## LIMITATIONS
 - No real alert has been sent; the template has not been submitted to Meta.
