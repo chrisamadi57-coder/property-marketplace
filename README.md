@@ -2,8 +2,8 @@
 
 A WhatsApp-first marketplace for renting, buying and leasing property.
 
-**Status: Sections 1-7 are complete. WhatsApp has not been tested against Meta, and alerts are
-not sent yet.** See [the Section 7 report](docs/reports/SECTION-07.md) and
+**Status: Sections 1-7 are complete; Section 8 (alerts) is built and awaiting its Docker check.
+WhatsApp has not been tested against Meta.** See [the Section 8 report](docs/reports/SECTION-08.md). See [the Section 7 report](docs/reports/SECTION-07.md) and
 [WhatsApp](docs/WHATSAPP.md).
 
 ## Run with Docker
@@ -44,6 +44,10 @@ python -m venv .venv && . .venv/bin/activate
 pip install --require-hashes -r requirements.txt -r requirements-dev.txt
 alembic upgrade head
 uvicorn app.main:create_app --factory --port 8000
+
+# scheduled work (alerts, expiry): two more terminals, in backend with the same environment
+celery -A app.worker worker --concurrency=1
+celery -A app.worker beat --schedule=/tmp/celerybeat-schedule      # exactly one
 
 # second terminal (from the repo root)
 set -a; . ./.env; set +a

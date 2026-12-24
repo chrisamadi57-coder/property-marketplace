@@ -24,6 +24,7 @@ from app.modules.conversations import flow
 from app.modules.conversations import messages as say
 from app.modules.conversations.models import Conversation, ConversationMessage
 from app.modules.media.storage import ObjectStorage
+from app.modules.notifications import service as consent
 from app.modules.users import service as users
 from app.modules.users.models import User, UserStatus
 from app.modules.whatsapp import payload
@@ -290,8 +291,19 @@ async def _claim_reply(
     return message, conversation, user
 
 
+def _template(settings: Settings, count: int) -> dict[str, object]:
+    return {
+        "type": "template",
+        "template": {
+            "name": settings.whatsapp_alert_template,
+            "language": {"code": settings.whatsapp_alert_template_language},
+            "components": [{"type": "body", "parameters": [{"type": "text", "text": str(count)}]}],
+        },
+    }
+
+
 async def send_next_reply(
-    sessions: async_sessionmaker[AsyncSession], client: WhatsAppClient
+    sessions: async_sessionmaker[AsyncSession], client: WhatsAppClient, settings: Settings
 ) -> bool:
     async with sessions() as session:
         claimed = await _claim_reply(session)
@@ -305,11 +317,22 @@ async def send_next_reply(
         else {"to": user.phone_e164 or ""}
     )
     last = conversation.last_inbound_at
-    if last is None or datetime.now(UTC) - last >= WINDOW:
-        values = {"status": "failed", "error_code": "window_closed"}
+    is_open = last is not None and datetime.now(UTC) - last < WINDOW
+    body = message.payload
+    refused = None
+    if message.alert_count is not None:
+        # Permission may have been withdrawn since the alert was queued.
+        async with sessions() as session:
+            allowed = await consent.has_consent(session, user)
+        if not allowed or user.status != UserStatus.ACTIVE:
+            refused = "opted_out"
+        elif not is_open and settings.whatsapp_alert_template:
+            body, is_open = _template(settings, message.alert_count), True
+    if refused or not is_open:
+        values = {"status": "failed", "error_code": refused or "window_closed"}
     else:
         try:
-            message_id = await client.send(recipient, message.payload)
+            message_id = await client.send(recipient, body)
             values = {"status": "sent", "wa_message_id": message_id, "error_code": None}
         except SendFailed as exc:
             status = exc.outcome

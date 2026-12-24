@@ -21,6 +21,11 @@ class ListingMatch(UUIDPrimaryKey, Base):
     __tablename__ = "listing_matches"
     __table_args__ = (
         Index("uq_listing_matches_search_listing", "saved_search_id", "listing_id", unique=True),
+        Index(
+            "ix_listing_matches_unalerted",
+            "matched_at",
+            postgresql_where=text("alerted_at IS NULL AND seen_at IS NULL"),
+        ),
     )
 
     saved_search_id: Mapped[uuid.UUID] = mapped_column(
@@ -31,6 +36,8 @@ class ListingMatch(UUIDPrimaryKey, Base):
     )
     matched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Set when a WhatsApp message announcing it was queued.
+    alerted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class OutboxEvent(UUIDPrimaryKey, CreatedAt, Base):

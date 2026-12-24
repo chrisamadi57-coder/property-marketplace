@@ -117,7 +117,7 @@ async def respond(
         return [say.text("I can only read text, menu choices and shared locations. Send 'menu'.")]
 
     reply = incoming.reply_id
-    if incoming.kind == "text" and lowered == "stop":
+    if (incoming.kind == "text" and lowered == "stop") or reply == "alerts:stop":
         reset()
         await alerts.stop(session, user)
         return [
@@ -142,7 +142,8 @@ async def respond(
         reset("role")
         return [_ask_role()]
 
-    typed_alerts = state in {"menu", "results"} and lowered in {"my alerts", "alerts"}
+    # Alerts invite this reply, whatever the person was last doing.
+    typed_alerts = incoming.kind == "text" and lowered in {"my alerts", "alerts"}
     if reply == "menu:alerts" or typed_alerts:
         reset()
         return await alerts.overview(session, user)

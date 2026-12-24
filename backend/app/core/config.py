@@ -41,6 +41,11 @@ class Settings(BaseSettings):
     whatsapp_api_version: str = Field(default="v27.0", pattern=r"^v[0-9]{1,3}\.[0-9]$")
     whatsapp_worker_enabled: bool = True
     whatsapp_rate_limit_per_sender: int = Field(default=30, ge=1)  # per minute
+    # An approved template with one body variable (the number of new matches). Without it,
+    # alerts only reach people who wrote in the last 24 hours.
+    whatsapp_alert_template: str | None = Field(default=None, pattern=r"^[a-z0-9_]{1,512}$")
+    whatsapp_alert_template_language: str = Field(default="en", pattern=r"^[a-z]{2}(_[A-Z]{2})?$")
+    alert_interval_seconds: int = Field(default=60, ge=10, le=3600)
     storage_endpoint: str | None = None
     storage_access_key: SecretStr | None = None
     storage_secret_key: SecretStr | None = None

@@ -84,6 +84,11 @@ Migration `0006` adds `saved_searches` (criteria as columns; unique per user by 
 transaction as an approval or resume) and `notification_consents` (one row per grant; revoking
 stamps it).
 
+## As built in Section 8
+Migration `0007` adds `listing_matches.alerted_at` (set when an alert naming the match is queued;
+existing matches are stamped so they are not announced) and `conversation_messages.alert_count`
+(set on alerts only; these need consent at send time).
+
 ## Listing states
 ```
 draft -submit-> pending_review -approve-> approved -close-> rented | sold | leased

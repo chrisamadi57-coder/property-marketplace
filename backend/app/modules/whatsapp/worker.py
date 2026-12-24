@@ -1,4 +1,4 @@
-"""Runs inside the API process. Celery takes over scheduled work in Section 8."""
+"""Runs inside the API process. Scheduled work is in app.worker."""
 
 import asyncio
 import contextlib
@@ -38,7 +38,7 @@ class Worker:
             answered = await service.process_next_event(
                 self.sessions, self.redis, self.storage, self.settings
             )
-            sent = await service.send_next_reply(self.sessions, self.client)
+            sent = await service.send_next_reply(self.sessions, self.client, self.settings)
             if not answered and not sent:
                 return
 

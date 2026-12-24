@@ -22,8 +22,9 @@ _HOW_OFTEN = {"instant": "as they come", "daily": "daily", "weekly": "weekly"}
 
 def ask_frequency() -> Message:
     return say.buttons(
-        "How often should we tell you about new matches? By choosing, you agree to get WhatsApp "
-        "messages about this search. Send 'stop' at any time to end them.",
+        "How often should we tell you about new matches? Daily and weekly summaries come at "
+        "8am (weekly on Mondays). By choosing, you agree to get WhatsApp messages about this "
+        "search. Send 'stop' at any time to end them.",
         [("freq:instant", "As they come"), ("freq:daily", "Daily"), ("freq:weekly", "Weekly")],
     )
 
@@ -45,8 +46,8 @@ async def save(
     await consent.grant(session, user, source="saved_search")
     return [
         _after(
-            f"Saved: {saved_searches.summary(saved)}.\n\nWe can't send alerts yet. Open "
-            "'My alerts' to see new matches."
+            f"Saved: {saved_searches.summary(saved)}.\n\nWe'll message you about new "
+            "matches. You can also open 'My alerts' at any time."
         )
     ]
 

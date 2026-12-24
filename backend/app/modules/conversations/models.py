@@ -66,3 +66,5 @@ class ConversationMessage(UUIDPrimaryKey, CreatedAt, Base):
         DateTime(timezone=True), server_default=func.now()
     )
     error_code: Mapped[str | None] = mapped_column(String(32))
+    # Set on alerts only: how many matches it announces. These need consent when sent.
+    alert_count: Mapped[int | None]

@@ -55,7 +55,7 @@ pass "PostgreSQL 18"
 [[ "$(query 'SELECT postgis_version()')" == 3* ]] || fail "expected PostGIS 3"
 pass "PostGIS 3"
 
-[ "$(query 'SELECT version_num FROM alembic_version')" = "0006" ] || fail "migrations not applied"
+[ "$(query 'SELECT version_num FROM alembic_version')" = "0007" ] || fail "migrations not applied"
 pass "database migrated"
 
 api="http://127.0.0.1:$API_PORT/api/v1/auth"
@@ -155,7 +155,6 @@ pass "a newly approved listing is matched to a saved search"
 if found 'transaction_type=rent'; then fail "suspended listing is searchable"; fi
 as admin "$base/admin/audit-logs" | grep -q '"listing.suspend"' || fail "decision not audited"
 pass "moderation decisions take effect and are audited"
-rm -rf "$tmp"
 
 hook="http://127.0.0.1:$API_PORT/webhooks/whatsapp"
 handshake=$(curl -fsS "$hook?hub.mode=subscribe&hub.challenge=42&hub.verify_token=$WHATSAPP_VERIFY_TOKEN")
@@ -177,7 +176,38 @@ done
 [ "$attempted" = 1 ] || fail "message was not answered exactly once"
 pass "WhatsApp message answered once, reply queued for sending"
 
-for service in api web; do
+# Save a search by chat, approve a matching listing, and let the scheduled worker queue an alert.
+n=0
+say() { # type-specific JSON of one message
+  n=$((n + 1))
+  event='{"object":"whatsapp_business_account","entry":[{"changes":[{"field":"messages","value":{"metadata":{"phone_number_id":"100"},"messages":[{"id":"wamid.alert'$n'","from_user_id":"NG.verify","timestamp":"'$(date +%s)'",'"$1"'}]}}]}]}'
+  signature=$(printf '%s' "$event" | openssl dgst -sha256 -hmac "$WHATSAPP_APP_SECRET" | sed 's/.* //')
+  [ "$(deliver "$signature")" = 200 ] || fail "chat message refused"
+}
+text() { say '"type":"text","text":{"body":"'"$1"'"}'; }
+tap() { say '"type":"interactive","interactive":{"button_reply":{"id":"'"$1"'","title":"x"}}'; }
+tap menu:search; tap type:sale; text anywhere; text skip; tap beds:0; text save; tap freq:instant
+for _ in $(seq 30); do
+  [ "$(query 'SELECT count(*) FROM saved_searches WHERE frequency = '"'instant'")" = 1 ] && break
+  sleep 1
+done
+second=$(post provider properties '{"category":"apartment","location":{"state":"Lagos","lga":"Ikeja","city":"Ikeja"}}' |
+  json_field id)
+sale=$(post provider listings "{\"property_id\":\"$second\",\"title\":\"Verification sale\",\"description\":\"Created by the Docker verification script.\",\"transaction_type\":\"sale\",\"price\":\"100\",\"payment_frequency\":\"one_off\"}" |
+  json_field id)
+[ "$(status_code provider "listings/$sale/submit" '{}')" = 200 ] || fail "second listing"
+[ "$(status_code admin "admin/listings/$sale/approve" '{"version":1}')" = 200 ] || fail "second approval"
+alerted=0
+for _ in $(seq 150); do
+  alerted=$(query 'SELECT count(*) FROM conversation_messages WHERE alert_count = 1')
+  [ "$alerted" = 1 ] && break
+  sleep 1
+done
+[ "$alerted" = 1 ] || fail "no alert was queued by the scheduled worker"
+pass "scheduled worker queued an alert for a new match"
+rm -rf "$tmp"
+
+for service in api web worker beat; do
   uid=$(compose exec -T "$service" id -u) || fail "cannot inspect $service"
   [ "$uid" != 0 ] || fail "$service runs as root"
 done

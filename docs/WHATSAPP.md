@@ -17,11 +17,32 @@ the visit is kept. Refused in production.
   then 3 listings at a time.
 - Register: looking, owner or agent; name; business name for agents.
 - Save search: after results, choose how often; choosing records consent to be messaged.
-- My alerts: saved searches with their new matches; pause, resume or delete. Alerts are not sent
-  yet.
+- My alerts: saved searches with their new matches; pause, resume or delete.
 - `menu` starts again. `stop` ends the current flow, pauses all saved searches and withdraws
   consent.
 - English only. Free text is read only for places, budgets and names.
+
+## Alerts
+- "As they come" alerts are queued within about a minute. Daily summaries cover what was matched
+  before 08:00 Lagos time; weekly ones, before Monday 08:00.
+- One message per person covers all their searches. A match is announced once.
+- Consent is checked when queueing and again before sending.
+- The Celery `beat` service ticks and the `worker` service queues; the API sends.
+
+### The template
+WhatsApp allows ordinary messages only within 24 hours of the person's last one. After that an
+approved template is needed. In WhatsApp Manager create one with:
+
+- Name: `new_property_matches`
+- Language: English (`en`)
+- Body: `You have {{1}} new property matches for your saved searches. Reply "My alerts" to see
+  them, or "Stop" to end these messages.`
+- Sample value for `{{1}}`: `3`
+
+Meta decides its category and may treat it as marketing, which affects price and delivery. Once
+approved, set `WHATSAPP_ALERT_TEMPLATE=new_property_matches` in `.env` (and
+`WHATSAPP_ALERT_TEMPLATE_LANGUAGE` if the code differs from `en`) and restart. Until then, alerts
+reach only people who wrote within 24 hours; other matches wait, up to 8 days.
 
 ## How messages are handled
 1. `POST /webhooks/whatsapp` checks `X-Hub-Signature-256` with the app secret, saves each message

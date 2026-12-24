@@ -372,7 +372,7 @@ async def test_saving_from_the_chat_records_consent(chat: Chat) -> None:  # noqa
     assert "search:save" in str(results)
     assert "you agree" in bodies(await chat.say("#search:save"))
     assert await all_of(chat.api, SavedSearch) == []  # nothing until they choose
-    assert "can't send alerts yet" in bodies(await chat.say("#freq:weekly"))
+    assert "We'll message you" in bodies(await chat.say("#freq:weekly"))
     [saved] = await all_of(chat.api, SavedSearch)
     assert (saved.frequency, saved.max_price, saved.min_bedrooms) == ("weekly", 4_000_000, 2)
     [consent] = await all_of(chat.api, NotificationConsent)

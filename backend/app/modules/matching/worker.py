@@ -1,4 +1,4 @@
-"""Runs inside the API process. Celery takes over in Section 8."""
+"""Runs inside the API process, beside the WhatsApp worker."""
 
 import asyncio
 import logging
