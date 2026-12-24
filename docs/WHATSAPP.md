@@ -35,8 +35,8 @@ approved template is needed. In WhatsApp Manager create one with:
 
 - Name: `new_property_matches`
 - Language: English (`en`)
-- Body: `You have {{1}} new property matches for your saved searches. Reply "My alerts" to see
-  them, or "Stop" to end these messages.`
+- Body: `New property matches for your saved searches: {{1}}. Reply "My alerts" to see them,
+  or "Stop" to end these messages.`
 - Sample value for `{{1}}`: `3`
 
 Meta decides its category and may treat it as marketing, which affects price and delivery. Once
