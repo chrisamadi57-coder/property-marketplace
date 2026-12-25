@@ -2,7 +2,7 @@
 
 A WhatsApp-first marketplace for renting, buying and leasing property.
 
-**Status: Sections 1-7 are complete; Section 8 (alerts) is built and awaiting its Docker check.
+**Status: Sections 1-8 are complete (Section 8 passed its Docker check on 2026-12-23).
 WhatsApp has not been tested against Meta.** See [the Section 8 report](docs/reports/SECTION-08.md). See [the Section 7 report](docs/reports/SECTION-07.md) and
 [WhatsApp](docs/WHATSAPP.md).
 

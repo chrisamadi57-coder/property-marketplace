@@ -1,10 +1,13 @@
 # SECTION: 8, Celery, templates, alerts, digests and retries
 
-Date: 2026-12-23. **COMPLETION STATUS: BLOCKED** (waiting for the Docker check)
+Date: 2026-12-23. **COMPLETION STATUS: PASS** (Docker check passed 2026-12-23)
 
 ## Gate
-`bash ./scripts/verify-docker.sh` must end with `Docker gate passed.` It now also requires a real
-Celery worker to queue an alert. **Nothing has been exchanged with Meta.**
+`bash ./scripts/verify-docker.sh` ended with `Docker gate passed.` on 2026-12-23, including a
+real Celery worker queuing an alert. That run also exposed a quoting bug in the script's own
+`query` helper (SQL string quotes were stripped; fixed afterwards by passing the SQL via an
+environment variable, and checked with `bash -n` and a mocked `query`). **Nothing has been
+exchanged with Meta.**
 
 ## IMPLEMENTATION
 - Alerts for new matches: as they come, or daily/weekly summaries due at 08:00 Lagos time.
@@ -24,7 +27,9 @@ Celery worker to queue an alert. **Nothing has been exchanged with Meta.**
 - 19 deliberate faults in the new code; the tests caught 17. The other two were in duplicate
   safeguards: an extra row lock (removed) and a second 24-hour check (kept).
 - The verification script's application checks pass natively with a real Celery worker and beat.
-  The API image builds and the compose file parses. The Docker run itself has not happened.
+  The API image builds and the compose file parses.
+- Docker gate: PASSED on 2026-12-23 (`Docker gate passed.`), all services healthy, non-root checks
+  passed, and the scheduled worker queued an alert for a new match.
 
 ## LIMITATIONS
 - No real alert has been sent; the template has not been submitted to Meta.
@@ -42,4 +47,4 @@ Celery worker to queue an alert. **Nothing has been exchanged with Meta.**
 - Redis is now also the job broker; it stays password protected and bound to this machine.
 
 ## NEXT ACTION
-Run the Docker check. Then Section 9 (admin and agent dashboards), on approval.
+Section 9 (admin and agent dashboards), on approval.

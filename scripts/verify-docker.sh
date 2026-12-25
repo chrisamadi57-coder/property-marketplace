@@ -49,7 +49,7 @@ page=$(curl -fsS "http://127.0.0.1:$WEB_PORT/") || fail "status page did not loa
 [ "$(grep -o '>Operational</span>' <<<"$page" | wc -l)" -eq 3 ] || fail "status page"
 pass "web reaches API"
 
-query() { compose exec -T postgres sh -c "psql -tA -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -c '$1'"; }
+query() { compose exec -T -e "QUERY=$1" postgres sh -c 'psql -tA -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$QUERY"'; }
 [[ "$(query 'SHOW server_version')" == 18* ]] || fail "expected PostgreSQL 18"
 pass "PostgreSQL 18"
 [[ "$(query 'SELECT postgis_version()')" == 3* ]] || fail "expected PostGIS 3"
@@ -187,10 +187,13 @@ say() { # type-specific JSON of one message
 text() { say '"type":"text","text":{"body":"'"$1"'"}'; }
 tap() { say '"type":"interactive","interactive":{"button_reply":{"id":"'"$1"'","title":"x"}}'; }
 tap menu:search; tap type:sale; text anywhere; text skip; tap beds:0; text save; tap freq:instant
+saved=0
 for _ in $(seq 30); do
-  [ "$(query 'SELECT count(*) FROM saved_searches WHERE frequency = '"'instant'")" = 1 ] && break
+  saved=$(query "SELECT count(*) FROM saved_searches WHERE frequency = 'instant'")
+  [ "$saved" = 1 ] && break
   sleep 1
 done
+[ "$saved" = 1 ] || fail "saved search was not created by chat"
 second=$(post provider properties '{"category":"apartment","location":{"state":"Lagos","lga":"Ikeja","city":"Ikeja"}}' |
   json_field id)
 sale=$(post provider listings "{\"property_id\":\"$second\",\"title\":\"Verification sale\",\"description\":\"Created by the Docker verification script.\",\"transaction_type\":\"sale\",\"price\":\"100\",\"payment_frequency\":\"one_off\"}" |
