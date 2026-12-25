@@ -29,3 +29,9 @@ test("home page still renders when the API is unreachable", async ({ page }) => 
     await expect(page.getByTestId(`status-${service}`)).toHaveText("Unavailable");
   }
 });
+
+test("home page sends hardening headers", async ({ request }) => {
+  const response = await request.get("/");
+  expect(response.headers()["x-content-type-options"]).toBe("nosniff");
+  expect(response.headers()["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+});

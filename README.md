@@ -2,8 +2,8 @@
 
 A WhatsApp-first marketplace for renting, buying and leasing property.
 
-**Status: Sections 1-8 are complete; Section 9 (dashboards) is built and awaiting its Docker
-check. WhatsApp has not been tested against Meta.** See [the Section 9 report](docs/reports/SECTION-09.md) and [the Section 8 report](docs/reports/SECTION-08.md). See
+**Status: Sections 1-9 are complete; Section 10 (hardening, backups, deployment) is built and
+awaiting its Docker check. WhatsApp has not been tested against Meta.** See [the Section 10 report](docs/reports/SECTION-10.md), [the Section 9 report](docs/reports/SECTION-09.md) and [deployment](docs/DEPLOYMENT.md). See
 [WhatsApp](docs/WHATSAPP.md).
 
 ## Run with Docker
@@ -79,6 +79,7 @@ cd ../frontend
 npm run lint && npm run typecheck && npm run build
 npx playwright install chromium
 npm run test:e2e          # the API must be running; uses ports 3100 and 3101
+                          # E2E_ADMIN_EMAIL/E2E_ADMIN_PASSWORD enable the admin approval tests
 ```
 
 Integration tests need real PostgreSQL, Redis and object storage (`TEST_DATABASE_URL`,

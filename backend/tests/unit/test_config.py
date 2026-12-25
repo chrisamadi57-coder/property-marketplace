@@ -21,6 +21,7 @@ def test_values_are_read_from_environment(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setenv("DATABASE_URL", FAKE_DATABASE_URL)
     monkeypatch.setenv("REDIS_URL", FAKE_REDIS_URL)
     monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("APP_URL", "https://example.com")
     monkeypatch.setenv("WHATSAPP_ACCESS_TOKEN", "")
     settings = Settings()
     assert settings.app_env == "production"

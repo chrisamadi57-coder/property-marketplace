@@ -17,6 +17,13 @@ class Settings(BaseSettings):
     app_env: Literal["development", "test", "production"] = "development"
     app_url: AnyHttpUrl = AnyHttpUrl("http://localhost:3000")
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    # Comma-separated Host values accepted by the API ("*" allows any). Production sets the
+    # public domain; loopback and the internal service names are always allowed.
+    trusted_hosts: str = "*"
+    # Error reporting. Empty DSN (the default) disables Sentry entirely.
+    sentry_dsn: SecretStr | None = None
+    sentry_release: str | None = None
+    sentry_traces_sample_rate: float = Field(default=0.0, ge=0, le=1)
 
     database_url: SecretStr
     redis_url: SecretStr
@@ -69,9 +76,17 @@ class Settings(BaseSettings):
     listing_lifetime_days: int = Field(default=90, ge=1, le=730)
 
     @model_validator(mode="after")
-    def _token_only_over_https(self) -> "Settings":
-        if self.app_env == "production" and self.whatsapp_api_base.scheme != "https":
+    def _production_only_over_https(self) -> "Settings":
+        if self.app_env != "production":
+            return self
+        if self.whatsapp_api_base.scheme != "https":
             raise ValueError("WHATSAPP_API_BASE must use https in production")
+        if self.app_url.scheme != "https":
+            raise ValueError("APP_URL must use https in production")
+        if self.storage_endpoint and not self.storage_endpoint.startswith("https://"):
+            raise ValueError("STORAGE_ENDPOINT must use https in production")
+        if self.log_level == "DEBUG":
+            raise ValueError("LOG_LEVEL must not be DEBUG in production")
         return self
 
     @field_validator("database_url")

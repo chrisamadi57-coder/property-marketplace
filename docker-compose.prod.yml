@@ -1,0 +1,120 @@
+# Production overrides. Use together with the base file:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build --wait
+# Requires in .env: APP_ENV=production, DOMAIN=<public domain>,
+# STORAGE_ENDPOINT/STORAGE_PUBLIC_ENDPOINT pointing at https S3/R2 storage,
+# and STRONG POSTGRES_PASSWORD / REDIS_PASSWORD / STORAGE_SECRET_KEY values.
+# See docs/DEPLOYMENT.md.
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp"]
+  logging: *logging
+
+services:
+  # Only Caddy publishes ports in production.
+  postgres:
+    ports: !override []
+    logging: *logging
+
+  redis:
+    ports: !override []
+    logging: *logging
+
+  # Local SeaweedFS is not used in production (R2/S3 is configured instead).
+  storage:
+    profiles: ["local-storage"]
+
+  init-storage:
+    <<: *hardening
+    depends_on: !override {}
+    environment:
+      STORAGE_ENDPOINT: ${STORAGE_ENDPOINT:?set STORAGE_ENDPOINT (https S3/R2 endpoint) in .env}
+      STORAGE_PUBLIC_ENDPOINT: ${STORAGE_PUBLIC_ENDPOINT:?set STORAGE_PUBLIC_ENDPOINT in .env}
+      STORAGE_DOCUMENTS_BUCKET: ${STORAGE_DOCUMENTS_BUCKET:-}
+
+  migrate:
+    <<: *hardening
+
+  api:
+    <<: *hardening
+    ports: !override []
+    environment:
+      APP_ENV: production
+      APP_URL: https://${DOMAIN:?set DOMAIN in .env}
+      TRUSTED_HOSTS: ${DOMAIN:?set DOMAIN in .env}
+      STORAGE_ENDPOINT: ${STORAGE_ENDPOINT:?set STORAGE_ENDPOINT (https S3/R2 endpoint) in .env}
+      STORAGE_PUBLIC_ENDPOINT: ${STORAGE_PUBLIC_ENDPOINT:?set STORAGE_PUBLIC_ENDPOINT in .env}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_RELEASE: ${SENTRY_RELEASE:-}
+      SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-0}
+
+  worker:
+    <<: *hardening
+    ports: !override []
+    environment:
+      APP_ENV: production
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_RELEASE: ${SENTRY_RELEASE:-}
+      SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-0}
+
+  beat:
+    <<: *hardening
+    environment:
+      APP_ENV: production
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_RELEASE: ${SENTRY_RELEASE:-}
+      SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-0}
+
+  web:
+    ports: !override []
+    logging: *logging
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_SENTRY_DSN: ${NEXT_PUBLIC_SENTRY_DSN:-}
+        NEXT_PUBLIC_SENTRY_RELEASE: ${SENTRY_RELEASE:-}
+        SENTRY_ORG: ${SENTRY_ORG:-}
+        SENTRY_PROJECT: ${SENTRY_PROJECT:-}
+        SENTRY_AUTH_TOKEN: ${SENTRY_AUTH_TOKEN:-}
+    environment:
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_RELEASE: ${SENTRY_RELEASE:-}
+      SENTRY_ENVIRONMENT: production
+      SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-0}
+    depends_on:
+      api:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2.10-alpine
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      web:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  caddy-data:
+  caddy-config:

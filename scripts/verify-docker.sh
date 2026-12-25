@@ -230,6 +230,21 @@ through_proxy=$(curl -sS -H "Cookie: $proxy_cookie" -H "X-CSRF-Token: $proxy_csr
   "http://127.0.0.1:$WEB_PORT/api/v1/properties" | json_field id)
 [ -n "$through_proxy" ] || fail "property creation through the web proxy"
 pass "signed-in agent session works through the web proxy"
+
+# Production override parses (no containers are started from it here).
+DOMAIN=example.com STORAGE_ENDPOINT=https://storage.example.com \
+  STORAGE_PUBLIC_ENDPOINT=https://storage.example.com \
+  docker compose -f docker-compose.yml -f docker-compose.prod.yml config -q ||
+  fail "production compose override does not parse"
+pass "production compose override parses"
+
+# The backup script works against this stack and writes a readable dump.
+export COMPOSE_PROJECT_NAME=marketplace-verify
+BACKUP_DIR="$tmp/backups" bash scripts/backup.sh >/dev/null || fail "backup script"
+backup_dump=$(ls "$tmp/backups"/postgres-*.dump)
+compose exec -T postgres pg_restore --list <"$backup_dump" >/dev/null || fail "backup dump is not readable"
+unset COMPOSE_PROJECT_NAME
+pass "backup script creates a readable dump"
 rm -rf "$tmp"
 
 for service in api web worker beat; do

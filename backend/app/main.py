@@ -7,11 +7,19 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import async_sessionmaker
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.core.config import Settings, get_settings
 from app.core.database import create_engine
-from app.core.http import BodyLimitMiddleware, register_exception_handlers
+from app.core.http import (
+    BodyLimitMiddleware,
+    RequestIdFilter,
+    SecurityHeadersMiddleware,
+    allowed_hosts,
+    register_exception_handlers,
+)
 from app.core.redis import create_redis
+from app.core.sentry import init_sentry
 from app.health.router import router as health_router
 from app.modules.administration.router import router as administration_router
 from app.modules.agents.router import router as agents_router
@@ -33,9 +41,15 @@ from app.modules.whatsapp.worker import Worker
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
-    logging.basicConfig(
-        level=settings.log_level, format="%(asctime)s %(levelname)s %(name)s %(message)s"
-    )
+    if not logging.getLogger().handlers:
+        logging.basicConfig(
+            level=settings.log_level,
+            format="%(asctime)s %(levelname)s %(name)s [%(request_id)s] %(message)s",
+        )
+    for handler in logging.getLogger().handlers:
+        if not any(isinstance(item, RequestIdFilter) for item in handler.filters):
+            handler.addFilter(RequestIdFilter())
+    init_sentry(settings)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -80,6 +94,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.add_middleware(BodyLimitMiddleware, max_upload_bytes=settings.max_upload_bytes)
+    if settings.trusted_hosts.strip() != "*":
+        app.add_middleware(
+            TrustedHostMiddleware, allowed_hosts=allowed_hosts(settings.trusted_hosts)
+        )
+    app.add_middleware(SecurityHeadersMiddleware, production=production)
     register_exception_handlers(app)
     app.include_router(health_router)
     app.include_router(authentication_router)

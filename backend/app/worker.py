@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings, get_settings
 from app.core.database import create_engine
+from app.core.sentry import init_sentry
 from app.modules.listings import expiry
 from app.modules.notifications import alerts
 
@@ -31,6 +32,7 @@ async def run_job(job: Job, settings: Settings) -> int:
 
 
 def create_celery(settings: Settings) -> Celery:
+    init_sentry(settings)
     app = Celery("property-marketplace", broker=settings.redis_url.get_secret_value())
     app.conf.update(
         task_ignore_result=True,

@@ -17,6 +17,11 @@ async def test_liveness_does_not_depend_on_services(app_factory: Callable[..., F
 async def test_api_docs_are_hidden_in_production(
     app_factory: Callable[..., FastAPI], environment: str, status: int
 ) -> None:
-    async with running_client(app_factory(app_env=environment)) as client:
+    overrides = (
+        {"app_env": environment, "app_url": "https://example.com"}
+        if environment == "production"
+        else {"app_env": environment}
+    )
+    async with running_client(app_factory(**overrides)) as client:
         assert (await client.get("/docs")).status_code == status
         assert (await client.get("/openapi.json")).status_code == status

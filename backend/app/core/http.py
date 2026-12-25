@@ -1,11 +1,16 @@
 """Shared exception handlers."""
 
+import logging
 import re
+import uuid
+from contextvars import ContextVar
 from typing import Any
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.errors import AppError, TooLarge
@@ -82,3 +87,93 @@ class BodyLimitMiddleware:
             return message
 
         await self.app(scope, limited_receive, send)
+
+
+request_id_ctx: ContextVar[str] = ContextVar("request_id", default="-")
+_REQUEST_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+_NO_STORE_PREFIXES = (
+    "/api/v1/auth",
+    "/api/v1/admin",
+    "/api/v1/verification",
+    "/api/v1/agents",
+    "/api/v1/properties",
+    "/api/v1/listings",
+    "/api/v1/saved-searches",
+)
+
+
+class RequestIdFilter(logging.Filter):
+    """Attach the current request's id to every log record."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        record.request_id = request_id_ctx.get()
+        return True
+
+
+def allowed_hosts(value: str) -> list[str]:
+    """Configured hosts plus the names the app is reached by locally and between services."""
+    hosts: list[str] = []
+    for part in value.split(","):
+        host = part.strip().lower()
+        if "://" in host:
+            host = urlsplit(f"//{host.split('://', 1)[1]}").netloc
+        host = host.split("/")[0].strip()
+        if host:
+            hosts.append(host)
+    for internal in ("localhost", "127.0.0.1", "api", "web", "test", "testserver"):
+        if internal not in hosts:
+            hosts.append(internal)
+    return hosts
+
+
+def _valid_request_id(value: str) -> str:
+    return value if _REQUEST_ID.match(value) else uuid.uuid4().hex
+
+
+class SecurityHeadersMiddleware:
+    """Response hardening and request correlation, for every response incl. errors."""
+
+    def __init__(self, app: ASGIApp, *, production: bool = False) -> None:
+        self.app = app
+        self.production = production
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        incoming = {
+            k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])
+        }
+        request_id = _valid_request_id(incoming.get("x-request-id", ""))
+        path = str(scope.get("path", ""))
+        docs_page = path.startswith(("/docs", "/redoc")) or path == "/openapi.json"
+        forwarded_proto = incoming.get("x-forwarded-proto", "").split(",")[0].strip()
+        secure_transport = scope.get("scheme") == "https" or forwarded_proto == "https"
+        token = request_id_ctx.set(request_id)
+
+        async def send_with_headers(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(raw=message["headers"])
+                headers.setdefault("X-Content-Type-Options", "nosniff")
+                headers.setdefault("Referrer-Policy", "no-referrer")
+                headers.setdefault("X-Frame-Options", "DENY")
+                headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+                if not docs_page:
+                    headers.setdefault(
+                        "Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'"
+                    )
+                if "Cache-Control" not in headers and (
+                    scope.get("method") != "GET" or path.startswith(_NO_STORE_PREFIXES)
+                ):
+                    headers["Cache-Control"] = "no-store"
+                if self.production and secure_transport:
+                    headers.setdefault(
+                        "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+                    )
+                headers["X-Request-ID"] = request_id
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_with_headers)
+        finally:
+            request_id_ctx.reset(token)

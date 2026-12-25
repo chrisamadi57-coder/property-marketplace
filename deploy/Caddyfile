@@ -1,0 +1,28 @@
+# Production HTTPS termination. Caddy obtains and renews the certificate for
+# $DOMAIN automatically (Let`s Encrypt) as long as DNS points here and ports
+# 80/443 are reachable.
+{$DOMAIN} {
+	encode zstd gzip
+
+	# Meta calls the API directly; it never goes through the web app.
+	handle /webhooks/* {
+		reverse_proxy api:8000
+	}
+
+	# Everything else (dashboards, public API, /api/health) is served by web,
+	# which proxies /api/v1/* to the API inside the private network.
+	handle {
+		reverse_proxy web:3000
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	log {
+		output stdout
+	}
+}
