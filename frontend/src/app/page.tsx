@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import Link from "next/link";
 import { Suspense } from "react";
 
 import { Badge } from "@/components/ui/badge";
@@ -43,7 +44,7 @@ export default function Home() {
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold">Property Marketplace</h1>
         <p className="text-muted-foreground">
-          Project foundation. Listings, search and WhatsApp are not built yet.
+          Shoppers use WhatsApp. Agents list property here; administrators moderate it.
         </p>
       </header>
       <Card>
@@ -65,6 +66,20 @@ export default function Home() {
           </Suspense>
         </CardContent>
       </Card>
+      <nav aria-label="Dashboards" className="flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm">
+        <Link href="/agent" className="font-medium underline">
+          Agent dashboard
+        </Link>
+        <Link href="/admin" className="font-medium underline">
+          Admin dashboard
+        </Link>
+        <Link href="/login" className="font-medium underline">
+          Log in
+        </Link>
+        <Link href="/register" className="font-medium underline">
+          Create an agent account
+        </Link>
+      </nav>
     </main>
   );
 }

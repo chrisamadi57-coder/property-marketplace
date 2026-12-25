@@ -10,7 +10,7 @@
 | 6 | WhatsApp webhooks, client, conversations | **PASS**; live test not run | Docker; Meta test assets |
 | 7 | Saved searches, matching, outbox | **PASS** | Docker |
 | 8 | Celery, templates, alerts, digests, retries | Complete (Docker gate passed 2026-12-23) | approved templates for live sends |
-| 9 | Admin and agent dashboards | Not started | none |
+| 9 | Admin and agent dashboards | Built; awaiting Docker check | none |
 | 10 | Hardening, Sentry, backups, deployment | Not started | hosting, domain, TLS, R2, Sentry DSN |
 
 Start early, because approval takes calendar time outside our control: Meta business

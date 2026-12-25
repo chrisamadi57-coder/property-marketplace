@@ -2,8 +2,8 @@
 
 A WhatsApp-first marketplace for renting, buying and leasing property.
 
-**Status: Sections 1-8 are complete (Section 8 passed its Docker check on 2026-12-23).
-WhatsApp has not been tested against Meta.** See [the Section 8 report](docs/reports/SECTION-08.md). See [the Section 7 report](docs/reports/SECTION-07.md) and
+**Status: Sections 1-8 are complete; Section 9 (dashboards) is built and awaiting its Docker
+check. WhatsApp has not been tested against Meta.** See [the Section 9 report](docs/reports/SECTION-09.md) and [the Section 8 report](docs/reports/SECTION-08.md). See
 [WhatsApp](docs/WHATSAPP.md).
 
 ## Run with Docker
@@ -178,9 +178,22 @@ After changing `requirements*.in`, regenerate locks:
 `uv pip compile --universal --python-version 3.12 --generate-hashes requirements.in -o requirements.txt`
 (then the same for `requirements-dev`).
 
-## Moderating (until the dashboard exists, Section 9)
+## Dashboards
 
-Sign in as an administrator at `/docs` (development only) or with any HTTP client. A provider
-uploads a document and submits it; you read the queue, download the document and decide, sending the
-`document_ids` you looked at. Then approve listings from `/api/v1/admin/listings` with their
-`version`.
+- **Agent dashboard** (`/agent`, login at `/login`, registration at `/register`): profile and
+  sessions, identity and business verification documents, properties and their photographs, and
+  listings (create, edit, submit, withdraw, pause, resume, close) including per-listing
+  authority evidence.
+- **Admin dashboard** (`/admin`): users (suspend/reactivate), the verification queues, listing
+  moderation, reports and the audit log. Tabs: Users, Verifications, Listings, Reports,
+  Audit logs.
+
+The browser never calls the API directly. Pages call a same-origin proxy
+(`frontend/src/app/api/v1/[...path]`) which forwards only the session cookie, content type and
+CSRF token to `API_INTERNAL_URL` and passes the response (including `Set-Cookie`) back. The CSRF
+token is kept in memory only and refreshed from `/auth/me` on each page load.
+
+The Playwright tests (`frontend/e2e/dashboard.spec.ts`) cover login, registration, the agent
+journey and admin decisions in the UI. The approval-flow tests need an administrator account:
+create one, then set `E2E_ADMIN_EMAIL` and `E2E_ADMIN_PASSWORD` before `npm run test:e2e`;
+without them those tests are skipped.

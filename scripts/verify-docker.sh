@@ -208,6 +208,28 @@ for _ in $(seq 150); do
 done
 [ "$alerted" = 1 ] || fail "no alert was queued by the scheduled worker"
 pass "scheduled worker queued an alert for a new match"
+
+# Dashboards: pages are served by web, and the API is called through web's proxy
+# (the browser never talks to the API directly). Log in through the proxy and
+# create a property with that session, exactly as the dashboard does.
+curl -fsS "http://127.0.0.1:$WEB_PORT/login" | grep -q "Property Marketplace" || fail "login page"
+curl -fsS "http://127.0.0.1:$WEB_PORT/agent" | grep -q "Loading your dashboard" || fail "agent dashboard page"
+curl -fsS "http://127.0.0.1:$WEB_PORT/admin" | grep -q "Loading the admin dashboard" || fail "admin dashboard page"
+pass "dashboard pages are served by web"
+curl -sS -D "$tmp/proxy.headers" -H 'Content-Type: application/json' -d "$account}" \
+  "http://127.0.0.1:$WEB_PORT/api/v1/auth/login" >"$tmp/proxy.body" || fail "login through the web proxy"
+grep -qi '^set-cookie: __Host-session=' "$tmp/proxy.headers" || fail "web proxy did not pass the session cookie"
+proxy_cookie=$(sed -n 's/^[Ss]et-[Cc]ookie: \([^;]*\).*/\1/p' "$tmp/proxy.headers" | head -n1)
+curl -sS -H "Cookie: $proxy_cookie" "http://127.0.0.1:$WEB_PORT/api/v1/auth/me" | grep -q "verify@example.com" ||
+  fail "session not carried through the web proxy"
+proxy_csrf=$(json_field csrf_token <"$tmp/proxy.body")
+[ -n "$proxy_csrf" ] || fail "no CSRF token from proxy login"
+through_proxy=$(curl -sS -H "Cookie: $proxy_cookie" -H "X-CSRF-Token: $proxy_csrf" \
+  -H 'Content-Type: application/json' \
+  -d '{"category":"apartment","location":{"state":"Lagos","lga":"Ikeja","city":"Ikeja"}}' \
+  "http://127.0.0.1:$WEB_PORT/api/v1/properties" | json_field id)
+[ -n "$through_proxy" ] || fail "property creation through the web proxy"
+pass "signed-in agent session works through the web proxy"
 rm -rf "$tmp"
 
 for service in api web worker beat; do
