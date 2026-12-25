@@ -25,7 +25,23 @@ proxy. **Nothing has been exchanged with Meta.**
 - Card titles are now real headings (`<h3>`), and the home page links to both dashboards.
 
 ## TEST RESULTS
-@RESULTS@
+- No backend code changed: 443 backend tests still pass (Python 3.13, clean clone), 96%
+  coverage; ruff, format and mypy clean; dependency audits clean (the one existing Pillow
+  ignore remains).
+- Frontend: ESLint, TypeScript and the production build are clean. Routes: `/`, `/login`,
+  `/register`, `/agent`, `/admin`, the `/api/v1` proxy and `/api/health`.
+- Playwright: 10 passed (3 foundation + 7 dashboard) against a fresh migrated database with
+  real storage and `APP_ENV=test` (Secure-cookie mode, as in Docker): wrong-password
+  rejection, signed-out redirects, registration in the UI, the agent journey (property and
+  listing forms, the identity gate on submit, document upload and submit), the non-admin
+  gate, the verified journey (identity and listing authority verified by an administrator,
+  then submit/approve/pause/resume in the UI) and the admin UI (verify an identity, suspend
+  a user).
+- The browser tests caught a real bug before it shipped: the API returns a property's
+  location as a nested object, but the dashboard type had flattened it, so city/LGA showed
+  blank (and would have been blanked on edit). Fixed in the type and its usages.
+- A clean-clone check (fresh venv, fresh `npm ci`, backend suite, build, browser tests,
+  audits) passes end to end. The Docker run itself has not happened.
 
 ## LIMITATIONS
 - Seekers have no web dashboard: a seeker account that logs in is told shoppers use WhatsApp.
