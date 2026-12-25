@@ -33,7 +33,21 @@ against the verify stack. **No real Sentry, hosting, domain, R2 or Meta account 
   `@sentry/nextjs@^11.29.0` (frontend lock).
 
 ## TEST RESULTS
-@RESULTS@
+- 457 backend tests pass in a clean clone (Python 3.13), 95% coverage; ruff, format and mypy
+  clean; pip-audit and npm audits clean (the one existing Pillow ignore remains). 14 new tests
+  cover the security headers, request IDs, no-store rules, HSTS gating, trusted hosts,
+  production settings validation, and Sentry init/scrubbing (with a fake DSN — init is called,
+  nothing is sent to a real Sentry).
+- Frontend: ESLint, TypeScript and the production (Turbopack) build are clean with the Sentry
+  wrapper; with no DSN configured it is a no-op. Playwright: 11 passed against a fresh migrated
+  database, including a new hardening-headers check on the home page.
+- Backup/restore were exercised natively against a real PostgreSQL: plain and encrypted dumps
+  restore to the exact original rows, SHA-256 checksums verify, a storage archive round-trips,
+  and restoring with the wrong confirmation name is refused without touching data.
+- `docker compose -f docker-compose.yml -f docker-compose.prod.yml config` parses: only Caddy
+  publishes ports and the local storage service is excluded. The backend image builds with the
+  new locked dependencies.
+- The Docker gate itself has not been run by the user yet.
 
 ## LIMITATIONS
 - Nothing was deployed: no real host, domain, certificate, R2 bucket, Sentry project or Meta
